@@ -1068,6 +1068,11 @@ export class PremiereProBridge implements PremiereProTransport {
         process.platform === 'darwin'
           ? spawn('open', ['-a', this.premiereLaunchPath], { detached: true, stdio: 'ignore' })
           : spawn(this.premiereLaunchPath, [], { detached: true, stdio: 'ignore', windowsHide: false });
+      // spawn() reports ENOENT/EACCES asynchronously as an 'error' event, which the
+      // surrounding try/catch cannot see; without a listener it crashes the server.
+      child.on('error', (error: Error) => {
+        this.logger.warn(`Failed to launch Adobe Premiere Pro: ${error.message}`);
+      });
       child.unref();
       this.logger.info(`Launched Adobe Premiere Pro from ${this.premiereLaunchPath}`);
       return true;
