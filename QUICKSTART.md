@@ -97,6 +97,13 @@ That sweep creates disposable `Sweep ...` sequences so the live bridge is actual
 
 ## Common Failure Cases
 
+### Claude Desktop: isolate the failing step
+
+- **Transport closed during `initialize` (#119, #122):** disable duplicate plugin or bundle entries. Try one direct server entry with `command` set to the absolute Node executable and `args` containing only the absolute built `dist/index.js` path. Fully quit and reopen Claude. Older MCPB files do not inherit launcher changes; use a rebuilt bundle.
+- **Panel listed but won't open (#119, #121):** after a fresh attempt, check `CEP*-PPRO.log` in `~/Library/Logs/CSXS`, `%TEMP%` or `%APPDATA%\Adobe\CEP\logs`. Match the timestamp and `com.mcp.premiere.cepbridge.panel`; doctor can flag historical failures. PlayerDebugMode does not prove signature acceptance. For persistent signature rejection use a trusted signed ZXP if available. A silent log alone does not establish a signing failure.
+- **Connected but `bridge_unavailable` (#126):** compare `Premiere MCP heartbeat:` in server stderr with the panel's `Watching:` directory plus `bridge-heartbeat.json`. Windows defaults to `TEMP`, then `TMP`, then `C:\Temp`, plus `premiere-mcp-bridge`. Packaged clients may see different paths. Set the active server entry's `env` to e.g. `{"PREMIERE_TEMP_DIR":"C:\\Users\\민수\\premiere-mcp-bridge"}` and save the same literal path with single backslashes in the panel. Use your own private writable directory. Restart both apps and run `verify_premiere_connection`. A separate config entry won't configure a plugin process.
+- **HTTP 400 `tool_use.id: Field required` (#123):** this is a message validation error, not evidence of CEP failure. Try a new chat with only one server enabled. If it persists, reproduce with the integration disabled and send the request ID, client version and redacted reproduction steps to client support.
+
 ### The client sees the MCP server but tool calls fail
 
 - Premiere is not open

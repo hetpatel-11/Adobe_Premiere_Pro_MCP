@@ -60,6 +60,12 @@ else
   fail "Premiere CEP extension not installed at $CEP_TARGET_DIR"
 fi
 
+for log in "$HOME"/Library/Logs/CSXS/CEP*-PPRO.log; do
+  if [[ -r "$log" ]] && grep -Fiq 'Signature verification failed for extension com.mcp.premiere.cepbridge.panel' "$log"; then
+    fail "MCP Bridge signature rejection recorded in $log. Check the timestamp and use a trusted signed panel if rejection persists."
+  fi
+done
+
 if [[ -d "$TEMP_DIR" ]]; then
   pass "Bridge temp directory exists at $TEMP_DIR"
 else

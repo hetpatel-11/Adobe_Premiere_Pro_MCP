@@ -889,7 +889,7 @@
         }
         this.log('Watching: ' + tempPath + ' (must match your MCP client PREMIERE_TEMP_DIR)', 'info');
         this.updateServerStatus(true);
-        this.log('Bridge ready. Connect from Codex, Claude, or another MCP client using this same temp directory.', 'info');
+        this.log('Connected means panel polling only. Compare the server heartbeat path with: ' + path.join(tempPath, 'bridge-heartbeat.json'), 'info');
     };
 
     MCPPremiereBridge.prototype.stopBridge = function() {

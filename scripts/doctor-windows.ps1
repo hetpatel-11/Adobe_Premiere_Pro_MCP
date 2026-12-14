@@ -127,11 +127,14 @@ if (-not $debugModeFound) {
     Warn 'PlayerDebugMode=1 not found under CSXS.9 through CSXS.15'
 }
 
-$cepLog = Join-Path $env:APPDATA 'Adobe\CEP\logs\CEP12-PPRO.log'
-if (Test-Path -LiteralPath $cepLog) {
+$logDirs = @($env:TEMP, $env:TMP, (Join-Path $env:APPDATA 'Adobe\CEP\logs')) | Where-Object { $_ } | Sort-Object -Unique
+foreach ($dir in $logDirs) {
+  foreach ($file in (Get-ChildItem -LiteralPath $dir -Filter 'CEP*-PPRO.log' -File -ErrorAction SilentlyContinue)) {
+    $cepLog = $file.FullName
     $signatureHit = Select-String -LiteralPath $cepLog -Pattern 'Signature verification failed for extension com.mcp.premiere.cepbridge.panel' -SimpleMatch -ErrorAction SilentlyContinue | Select-Object -Last 1
     if ($signatureHit) {
-        Fail 'CEP rejected the unsigned MCP Bridge panel (Signature verification failed). Quit Premiere completely, re-run setup:win, then relaunch Premiere before opening Window > Extensions > MCP Bridge.'
+        Fail "MCP Bridge signature verification failed in $cepLog. Check the timestamp and use a trusted signed panel if rejection persists."
+    }
     }
 }
 

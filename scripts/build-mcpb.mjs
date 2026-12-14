@@ -47,14 +47,14 @@ const manifest = {
 };
 
 const launcher = `import { cpSync, existsSync, mkdirSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const bridgeSource = join(root, 'cep-plugin');
-const tempDirectory = process.env.PREMIERE_TEMP_DIR || join(tmpdir(), 'premiere-mcp-bridge');
+const tempDirectory = process.env.PREMIERE_TEMP_DIR || join(process.platform === 'win32' ? (process.env.TEMP || process.env.TMP || 'C:/Temp') : '/tmp', 'premiere-mcp-bridge');
 
 function installCepBridge() {
   let target;
@@ -84,15 +84,8 @@ try {
   process.exit(1);
 }
 
-const server = spawn(process.execPath, [join(root, 'dist', 'index.js')], {
-  stdio: 'inherit',
-  env: { ...process.env, PREMIERE_TEMP_DIR: tempDirectory }
-});
-server.on('error', (error) => {
-  process.stderr.write('Premiere Pro MCP failed to start: ' + error.message + '\\n');
-  process.exit(1);
-});
-server.on('exit', (code) => process.exit(code ?? 1));
+process.env.PREMIERE_TEMP_DIR = tempDirectory;
+await import('./dist/index.js');
 `;
 
 await rm(stagingDirectory, { recursive: true, force: true });

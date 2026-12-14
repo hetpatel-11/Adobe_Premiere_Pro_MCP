@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const serverEntry = join(packageRoot, 'dist', 'index.js');
+
 
 function printHelp(): void {
   console.log(`Premiere Pro MCP
@@ -57,7 +57,8 @@ async function main(): Promise<void> {
   switch (command) {
     case undefined:
     case 'serve':
-      process.exitCode = await run(process.execPath, [serverEntry]);
+      // Keep the client's original stdio streams, including in embedded Node.
+      await import('./index.js');
       return;
     case '--install-cep':
     case 'install-cep':

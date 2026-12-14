@@ -102,7 +102,7 @@ export const audioTools: ToolModule[] = [
   },
   {
     name: 'apply_audio_effect_to_all_clips',
-    description: 'Bulk: applies a single audio effect to ALL audio clips of a sequence in one ExtendScript call. Returns per-clip results. Saves N MCP roundtrips when calibrating or applying same chain.',
+    description: 'Bulk: applies a single audio effect to ALL audio clips of a sequence in one ExtendScript call. Checks per-clip readback. Use native scales: Hard Limiter Maximum Amplitude uses normalized 0..1, not dB. Negative values can clamp to 0 and silence audio.',
     inputSchema: z.object({
       sequenceId: z.string().describe('Target sequence ID (must be the active sequence in Premiere)'),
       effectName: z.string().describe('Audio effect display name (e.g., "Limitador forzado", "Compresor multibanda")'),
@@ -559,30 +559,42 @@ async function applyAudioEffectToAllClips(ctx: ToolContext, sequenceId: string, 
                 if (matched) {
                   try {
                     matched.setValue(requestedVal, true);
-                    var valueAfter = null;
-                    try { valueAfter = matched.getValue(); } catch (eA) {}
-                    paramResults.push({ name: pName, ok: true, valueRequested: requestedVal, valueAfter: valueAfter });
+                    var valueAfter = matched.getValue();
+                    var ok = typeof requestedVal === "number"
+                      ? typeof valueAfter === "number" && Math.abs(valueAfter - requestedVal) <= 0.000001
+                      : JSON.stringify(valueAfter) === JSON.stringify(requestedVal);
+                    var result = { name: pName, ok: ok, valueRequested: requestedVal, valueAfter: valueAfter };
+                    if (!ok) result.error = "Requested " + JSON.stringify(requestedVal) + ", read back " + JSON.stringify(valueAfter);
+                    paramResults.push(result);
                   } catch (e1) {
-                    paramResults.push({ name: pName, ok: false, error: e1.toString() });
+                    paramResults.push({ name: pName, ok: false, valueRequested: requestedVal, valueAfter: null, error: e1.toString() });
                   }
                 } else {
                   paramResults.push({ name: pName, ok: false, error: "no matching property" });
                 }
               }
-              perClip.push({ clipIndex: c, trackIndex: t, clipId: String(clip.nodeId), name: String(clip.name), ok: true, paramResults: paramResults });
+              var clipOk = true;
+              for (var p = 0; p < paramResults.length; p++) {
+                if (!paramResults[p].ok) clipOk = false;
+              }
+              perClip.push({ clipIndex: c, trackIndex: t, clipId: String(clip.nodeId), name: String(clip.name), ok: clipOk, paramResults: paramResults });
             } catch (e2) {
               perClip.push({ clipIndex: c, trackIndex: t, clipId: String(clip.nodeId), name: String(clip.name), ok: false, error: e2.toString() });
             }
           }
         }
 
+        var allOk = true;
+        for (var r = 0; r < perClip.length; r++) {
+          if (!perClip[r].ok) allOk = false;
+        }
         return JSON.stringify({
           success: true,
           sequenceId: ${JSON.stringify(sequenceId)},
           sequenceName: String(seq.name),
           effectName: ${JSON.stringify(effectName)},
           totalClipsProcessed: perClip.length,
-          allOk: perClip.every ? perClip.every(function(r){return r.ok;}) : true,
+          allOk: allOk,
           perClip: perClip
         });
       } catch (e) {

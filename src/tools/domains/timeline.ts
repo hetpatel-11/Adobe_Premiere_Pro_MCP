@@ -189,7 +189,7 @@ export const timelineTools: ToolModule[] = [
   },
   {
     name: 'speed_change',
-    description: 'Changes the playback speed of a clip.',
+    description: 'Changes only the addressed timeline item and checks its source range and duration. Linked items must be retimed separately; maintainAudio controls pitch only.',
     inputSchema: z.object({
       clipId: z.string().describe('The ID of the clip'),
       speed: z.number().describe('Speed multiplier (0.1 = 10% speed, 2.0 = 200% speed)'),
@@ -761,14 +761,47 @@ async function speedChange(ctx: ToolContext, clipId: string, speed: number, main
         if (!qeSeq) return JSON.stringify({ success: false, error: "Could not address sequence '" + info.sequenceName + "' through the QE API." });
         var qeTrack = info.trackType === 'video' ? qeSeq.getVideoTrackAt(info.trackIndex) : qeSeq.getAudioTrackAt(info.trackIndex);
         var qeClip = __findQeClipByDomClip(qeTrack, info.clip);
-        try { __setClipSpeed(qeClip, info.clip, ratio, false, ${maintainAudio}, false); } catch(e2) {
-          var currentRatio = __normalizeSpeedRatio(oldSpeed);
-          if (currentRatio != null && Math.abs(currentRatio - ratio) < 0.01) {
-            return JSON.stringify({ success: true, oldSpeed: oldSpeed, newSpeed: ratio, changed: false, method: "already at requested speed" });
-          }
-          return JSON.stringify({ success: false, error: "Speed change via QE DOM not available: " + e2.toString() });
+        var clip = info.clip;
+        function snapshot() {
+          return { start: Number(clip.start.seconds), duration: Number(clip.duration.seconds),
+            inPoint: Number(clip.inPoint.seconds), outPoint: Number(clip.outPoint.seconds) };
         }
-        return JSON.stringify({ success: true, oldSpeed: oldSpeed, newSpeed: ratio });
+        function timeAt(seconds) {
+          var time = new Time();
+          time.seconds = seconds;
+          return time;
+        }
+        var before = snapshot();
+        // Use source seconds, not the timeline length of an already retimed clip.
+        var expected = (before.outPoint - before.inPoint) / ratio;
+        if (!isFinite(expected) || expected <= 0 || !isFinite(before.start)) {
+          return JSON.stringify({ success: false, error: "Invalid source range or timeline start" });
+        }
+        var tolerance = (Number(info.sequence.timebase) / 254016000000 || 0) / 2 + 0.000001;
+        function near(a, b) { return Math.abs(a - b) <= tolerance; }
+        var changed = Math.abs(oldSpeed - ratio) > 0.000001;
+        var failure = null;
+        try {
+          if (changed) {
+            __setClipSpeed(qeClip, info.clip, ratio, false, ${maintainAudio}, false);
+            // QE may extend to the media end. Restore the source trim first,
+            // then correct timeline duration only if it is still wrong.
+            var current = snapshot();
+            if (!near(current.inPoint, before.inPoint)) clip.inPoint = timeAt(before.inPoint);
+            if (!near(clip.outPoint.seconds, before.outPoint)) clip.outPoint = timeAt(before.outPoint);
+            if (!near(clip.duration.seconds, expected)) clip.end = timeAt(before.start + expected);
+          }
+        } catch (e2) { failure = e2.toString(); }
+        var after = snapshot();
+        var actualSpeed = clip.getSpeed();
+        var verified = !failure && Math.abs(actualSpeed - ratio) <= 0.000001 &&
+          near(after.start, before.start) && near(after.duration, expected) &&
+          near(after.inPoint, before.inPoint) && near(after.outPoint, before.outPoint);
+        return JSON.stringify({ success: verified, oldSpeed: oldSpeed, newSpeed: actualSpeed,
+          requestedSpeed: ratio, changed: Math.abs(actualSpeed - oldSpeed) > 0.000001,
+          expectedDuration: expected, before: before, after: after,
+          scope: "Only the addressed item is targeted. Retime linked audio separately; maintainAudio controls pitch only.",
+          error: verified ? null : (failure || "Speed, source range or duration verification failed; inspect the timeline before continuing.") });
       } catch (e) {
         return JSON.stringify({ success: false, error: e.toString() });
       }

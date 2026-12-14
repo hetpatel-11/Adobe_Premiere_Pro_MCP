@@ -1,43 +1,12 @@
 {
-  "id": "com.mcp.premiere.uxpbridge",
-  "name": "MCP Bridge (UXP)",
-  "version": "1.0.0",
-  "host": {
-    "app": "premierepro",
-    "minVersion": "24.4.0"
-  },
-  "type": "panel",
-  "uiEntry": {
-    "type": "panel",
-    "file": "index.html"
-  },
-  "entrypoints": [
-    {
-      "type": "panel",
-      "id": "mcp-uxp-bridge-panel",
-      "label": { "default": "MCP Bridge (UXP)" },
-      "file": "index.html"
-    }
-  ],
   "manifestVersion": 5,
-  "permissions": {
-    "allowCodeGenerationFromStrings": true,
-    "network": {
-      "domains": ["localhost", "127.0.0.1"]
-    },
-    "fs": {
-      "read": true,
-      "write": true
-    }
-  },
-  "requiredPermissions": {
-    "allowCodeGenerationFromStrings": true,
-    "network": {
-      "domains": ["localhost", "127.0.0.1"]
-    },
-    "fs": {
-      "read": true,
-      "write": true
-    }
-  }
-} 
+  "id": "com.mcp.premiere.uxpbridge",
+  "name": "MCP Transcripts",
+  "version": "1.1.0",
+  "main": "index.html",
+  "host": { "app": "premierepro", "minVersion": "25.6.0" },
+  "entrypoints": [
+    { "type": "panel", "id": "transcripts", "label": { "default": "MCP Transcripts" } }
+  ],
+  "requiredPermissions": { "localFileSystem": "request" }
+}

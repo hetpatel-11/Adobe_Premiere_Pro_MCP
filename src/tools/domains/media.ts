@@ -154,14 +154,26 @@ async function importFolder(ctx: ToolContext, folderPath: string, binName?: stri
             var file = files[i];
             if (file instanceof File) {
               try {
-                var item = targetBin.importFiles([file.fsName]);
-                if (item && item.length > 0) {
-                  importedItems.push({
-                    name: file.name,
-                    path: file.fsName,
-                    id: item[0].nodeId
-                  });
+                // importFiles returns a boolean. Compare IDs because names can
+                // repeat and Premiere may reorder the destination bin.
+                var existing = {};
+                var j;
+                for (j = 0; j < targetBin.children.numItems; j++) {
+                  existing["id:" + targetBin.children[j].nodeId] = true;
                 }
+                if (!app.project.importFiles([file.fsName], true, targetBin, false)) {
+                  throw new Error("Premiere rejected the import");
+                }
+                var item = null;
+                for (j = 0; j < targetBin.children.numItems; j++) {
+                  var child = targetBin.children[j];
+                  if (child.nodeId != null && !existing["id:" + child.nodeId]) {
+                    if (item) throw new Error("Import succeeded but multiple new items make the ID ambiguous");
+                    item = child;
+                  }
+                }
+                if (!item) throw new Error("Import reported success but no new item was found in the destination bin");
+                importedItems.push({ name: file.name, path: file.fsName, id: item.nodeId });
               } catch (e) {
                 errors.push({
                   file: file.name,

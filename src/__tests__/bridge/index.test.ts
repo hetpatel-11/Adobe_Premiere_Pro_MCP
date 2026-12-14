@@ -385,7 +385,7 @@ describe('PremiereProBridge', () => {
     expect(mockFs.rm).not.toHaveBeenCalled();
   });
 
-  it('deletes generated temp directories when no external temp dir is configured', async () => {
+  it('uses and preserves the CEP default when PREMIERE_TEMP_DIR is unset', async () => {
     delete process.env.PREMIERE_TEMP_DIR;
     const bridge = new PremiereProBridge();
     mockFs.mkdir.mockResolvedValue(undefined);
@@ -395,9 +395,10 @@ describe('PremiereProBridge', () => {
     await bridge.initialize();
     await bridge.cleanup();
 
-    const generatedTempDir = process.platform === 'win32'
-      ? path.join(process.env.TEMP || 'C:\\Temp', 'premiere-bridge-test-uuid-1234')
-      : '/tmp/premiere-bridge-test-uuid-1234';
-    expect(mockFs.rm).toHaveBeenCalledWith(generatedTempDir, { recursive: true });
+    const sharedDir = process.platform === 'win32'
+      ? path.join(process.env.TEMP || process.env.TMP || 'C:\\Temp', 'premiere-mcp-bridge')
+      : '/tmp/premiere-mcp-bridge';
+    expect(mockFs.mkdir).toHaveBeenCalledWith(sharedDir, { recursive: true, mode: 0o700 });
+    expect(mockFs.rm).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'fs';
 import { extname, join, posix as pathPosix, win32 as pathWin32 } from 'path';
-import { createSecureTempDir, validateFilePath } from '../utils/security.js';
+import { validateFilePath } from '../utils/security.js';
 import type { EnsureHostOptions, EnsureHostResult, PremiereProTransport } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -856,21 +856,17 @@ export class PremiereProBridge implements PremiereProTransport {
   private logger: Logger;
   private communicationMethod: 'uxp' | 'extendscript' | 'file';
   private tempDir: string;
-  private readonly usesExternalTempDir: boolean;
   private uxpProcess?: ChildProcess;
   private isInitialized = false;
-  private sessionId: string;
   private premiereInstallPath: string | null = null;
   private premiereLaunchPath: string | null = null;
 
   constructor() {
     this.logger = new Logger('PremiereProBridge');
     this.communicationMethod = 'file'; // Default to file-based communication
-    this.sessionId = randomUUID();
-    // Use PREMIERE_TEMP_DIR if set (same path as UXP plugin "Temp Directory"), else session-specific
-    const envDir = process.env.PREMIERE_TEMP_DIR;
-    this.usesExternalTempDir = Boolean(envDir);
-    this.tempDir = envDir ? envDir.replace(/\/$/, '') : createSecureTempDir(this.sessionId);
+    // Mirror getDefaultTempPath in CEP, including for direct stdio launches.
+    const base = process.platform === 'win32' ? process.env.TEMP || process.env.TMP || 'C:\\Temp' : '/tmp';
+    this.tempDir = process.env.PREMIERE_TEMP_DIR || join(base, 'premiere-mcp-bridge');
   }
 
   async initialize(): Promise<void> {
@@ -889,7 +885,7 @@ export class PremiereProBridge implements PremiereProTransport {
   private async setupTempDirectory(): Promise<void> {
     try {
       await fs.mkdir(this.tempDir, { recursive: true, mode: 0o700 }); // Restrict to owner only
-      this.logger.debug(`Secure temp directory created: ${this.tempDir}`);
+      this.logger.info(`Premiere MCP heartbeat: ${join(this.tempDir, BRIDGE_HEARTBEAT_FILE)}`);
     } catch (error) {
       this.logger.error('Failed to create temp directory:', error);
       throw error;
@@ -2260,15 +2256,7 @@ export class PremiereProBridge implements PremiereProTransport {
       this.uxpProcess.kill();
     }
     
-    // Only remove temp dirs created by this server. The shared bridge directory is
-    // configured externally and should persist across restarts.
-    try {
-      if (!this.usesExternalTempDir) {
-        await fs.rm(this.tempDir, { recursive: true });
-      }
-    } catch (error) {
-      this.logger.warn('Failed to clean up temp directory:', error);
-    }
+    // The directory belongs to the panel and can be shared by multiple clients.
     
     this.logger.info('Adobe Premiere Pro bridge cleaned up');
   }
