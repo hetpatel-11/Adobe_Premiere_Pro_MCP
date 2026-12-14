@@ -6,22 +6,22 @@
     <title>MCP Bridge (CEP)</title>
     <style>
         :root {
-            --bg: #1e1e1e;
-            --surface: #262626;
-            --surface-2: #2e2e2e;
-            --line: #383838;
-            --line-strong: #4a4a4a;
-            --text: #ebebeb;
-            --text-2: #a8a8a8;
-            --text-3: #7d7d7d;
-            --accent: #378ef0;
-            --accent-hover: #4b9cf5;
-            --accent-press: #2680eb;
-            --accent-soft: rgba(55, 142, 240, 0.16);
-            --success: #2fbf8a;
-            --warn: #e68619;
-            --error: #e5484d;
-            --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+            --bg: #0a0a0a;
+            --surface: #111111;
+            --surface-2: #171717;
+            --line: #262626;
+            --line-strong: #363636;
+            --text: #fafafa;
+            --text-2: #a1a1a1;
+            --text-3: #737373;
+            --accent: #fafafa;
+            --accent-hover: #e5e5e5;
+            --accent-press: #d4d4d4;
+            --accent-soft: rgba(255, 255, 255, 0.1);
+            --success: #3ddc97;
+            --warn: #f5a524;
+            --error: #f2555a;
+            --mono: ui-monospace, "SF Mono", "Geist Mono", Menlo, Consolas, monospace;
         }
 
         * { box-sizing: border-box; }
@@ -29,7 +29,7 @@
         html, body { margin: 0; min-height: 100%; }
 
         body {
-            font-family: "Adobe Clean", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
+            font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
             font-size: 12px;
             line-height: 1.5;
             color: var(--text);
@@ -49,7 +49,7 @@
             border-bottom: 1px solid var(--line);
         }
 
-        .mark { flex: 0 0 auto; width: 32px; height: 32px; display: block; }
+        .mark { flex: 0 0 auto; width: 34px; height: 34px; display: block; border-radius: 8px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); }
 
         .title-block { min-width: 0; }
 
@@ -61,7 +61,7 @@
             letter-spacing: -0.005em;
         }
 
-        .subtitle { margin-top: 2px; color: var(--text-3); font-size: 11px; }
+        .subtitle { margin-top: 2px; color: var(--text-3); font-size: 11px; font-family: var(--mono); letter-spacing: -0.01em; }
 
         /* Sections */
         .section {
@@ -112,8 +112,8 @@
             background: var(--text-3);
         }
 
-        .status-dot.connected { background: var(--success); box-shadow: 0 0 0 3px rgba(47, 191, 138, 0.18); }
-        .status-dot.disconnected { background: var(--error); box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.16); }
+        .status-dot.connected { background: var(--success); box-shadow: 0 0 0 3px rgba(61, 220, 151, 0.18); }
+        .status-dot.disconnected { background: var(--error); box-shadow: 0 0 0 3px rgba(242, 85, 90, 0.16); }
 
         /* Form */
         label {
@@ -138,8 +138,8 @@
             transition: border-color 0.12s ease, box-shadow 0.12s ease;
         }
 
-        input[type="text"]:hover { border-color: #5c5c5c; }
-        input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+        input[type="text"]:hover { border-color: #525252; }
+        input[type="text"]:focus { border-color: #8a8a8a; box-shadow: 0 0 0 3px var(--accent-soft); }
 
         .toggle-row {
             display: flex;
@@ -182,12 +182,12 @@
             transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
         }
 
-        button:hover:enabled { background: var(--surface-2); border-color: #6a6a6a; }
-        button:active:enabled { background: #343434; }
+        button:hover:enabled { background: var(--surface-2); border-color: #525252; }
+        button:active:enabled { background: #1f1f1f; }
         button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         button:disabled { cursor: not-allowed; opacity: 0.4; }
 
-        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #0a0a0a; }
         button.primary:hover:enabled { background: var(--accent-hover); border-color: var(--accent-hover); }
         button.primary:active:enabled { background: var(--accent-press); border-color: var(--accent-press); }
 
@@ -199,9 +199,9 @@
         .update-banner {
             margin: 12px 16px 0;
             padding: 12px;
-            border: 1px solid rgba(230, 134, 25, 0.5);
+            border: 1px solid var(--line-strong);
             border-radius: 6px;
-            background: rgba(230, 134, 25, 0.08);
+            background: var(--surface);
         }
 
         .update-banner[hidden] { display: none; }
@@ -267,8 +267,8 @@
         }
 
         .command-status.pending { background: rgba(230, 134, 25, 0.16); color: #f2a24a; }
-        .command-status.executing { background: var(--accent-soft); color: var(--accent-hover); }
-        .command-status.completed { background: rgba(47, 191, 138, 0.16); color: var(--success); }
+        .command-status.executing { background: var(--accent-soft); color: var(--text); }
+        .command-status.completed { background: rgba(61, 220, 151, 0.14); color: var(--success); }
 
         .log-entry {
             padding: 6px 12px 6px 10px;
@@ -279,8 +279,8 @@
             word-break: break-word;
         }
 
-        .log-entry + .log-entry { border-top: 1px solid #303030; }
-        .log-entry.info { border-left-color: var(--accent); }
+        .log-entry + .log-entry { border-top: 1px solid #1c1c1c; }
+        .log-entry.info { border-left-color: var(--text-3); }
         .log-entry.warning { border-left-color: var(--warn); color: #f2a24a; }
         .log-entry.error { border-left-color: var(--error); color: #f27d80; }
 
@@ -290,15 +290,24 @@
 <body>
     <div class="shell">
         <header class="header">
-            <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-                <rect width="32" height="32" rx="8" fill="#378ef0"></rect>
-                <path d="M6.5 21.5C9 12 23 12 25.5 21.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"></path>
-                <circle cx="6.5" cy="21.5" r="2.6" fill="#fff"></circle>
-                <circle cx="25.5" cy="21.5" r="2.6" fill="#fff"></circle>
+            <svg class="mark" viewBox="112 112 800 800" aria-hidden="true">
+                <defs>
+                    <linearGradient id="markA" x1="220" y1="298" x2="676" y2="566" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#fff"></stop><stop offset="1" stop-color="#fff" stop-opacity="0.4"></stop>
+                    </linearGradient>
+                    <linearGradient id="markB" x1="804" y1="442" x2="382" y2="694" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#fff"></stop><stop offset="1" stop-color="#fff" stop-opacity="0.4"></stop>
+                    </linearGradient>
+                </defs>
+                <rect x="112" y="112" width="800" height="800" rx="184" fill="#000"></rect>
+                <g transform="translate(0 1024) scale(1 -1)">
+                    <path d="M270 298H420L578 456L436 598H270C242.386 598 220 575.614 220 548V348C220 320.386 242.386 298 270 298Z" fill="url(#markA)"></path>
+                    <path d="M604 442H754C781.614 442 804 464.386 804 492V676C804 703.614 781.614 726 754 726H604L446 568L588 442H604Z" fill="url(#markB)"></path>
+                </g>
             </svg>
             <div class="title-block">
                 <h1>MCP Bridge</h1>
-                <div class="subtitle">Premiere Pro &middot; CEP runtime</div>
+                <div class="subtitle">premiere-mcp.com</div>
             </div>
         </header>
 

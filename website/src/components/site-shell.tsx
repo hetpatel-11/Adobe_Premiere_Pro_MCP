@@ -55,7 +55,7 @@ export function SiteShell({
               alt=""
               width={18}
               height={18}
-              className="size-[18px] rounded-[4px]"
+              className="size-[18px] rounded-[4px] ring-1 ring-white/15"
             />
             premiere-mcp.com
           </a>
