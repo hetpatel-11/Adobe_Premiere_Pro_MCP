@@ -11,6 +11,7 @@
  */
 
 import vm from 'vm';
+import { PremiereProTools } from '../../tools/index.js';
 import { PremiereProBridge } from '../../bridge/index.js';
 import { promises as fs } from 'fs';
 
@@ -256,6 +257,101 @@ describe('prelude QE helpers', () => {
       expect(sandbox.__calls).toHaveLength(2);
       expect((sandbox.__calls as unknown[])[0]).toEqual([0.5, '508032000000', false, false, false]);
       expect((sandbox.__calls as unknown[])[1]).toEqual([0.5, '', false, false, false]);
+    });
+  });
+
+  describe('speed_change linked audio (#133)', () => {
+    async function retime(setup = '', clipId = 'picture') {
+      let script = '';
+      const tools = new PremiereProTools({ executeScript: async (s: string) => {
+        script = s;
+        return { success: true };
+      } } as any);
+      await tools.executeTool('speed_change', { clipId, speed: 200, maintainAudio: false });
+      return runWithPrelude(`
+        function Time() {}
+        var calls = [];
+        function item(id, start, trim) {
+          return { nodeId: id, start: { ticks: String(start * 254016000000), seconds: start },
+            inPoint: { seconds: trim }, outPoint: { seconds: trim + 8 }, duration: { seconds: 8 },
+            speed: 1, getSpeed: function () { return this.speed; } };
+        }
+        var video = item('picture', 3, 2), voice = item('voice', 3, 12), music = item('music', 3, 12);
+        var mic = item('mic', 4, 5);
+        video.getLinkedItems = function () { return {numItems:4, 0:video, 1:voice, 2:mic, 3:voice}; };
+        function track(clip) { return { clips: { numItems:1, 0:clip } }; }
+        var seq = { sequenceID:'seq', videoTracks:{ numTracks:1, 0:track(video) },
+          audioTracks:{ numTracks:3, 0:track(music), 1:track(voice), 2:track(mic) } };
+        app.project = { activeSequence: seq };
+        function qeTrack(clip) {
+          return { numItems:2, getItemAt:function (i) {
+            if (!i) return {type:'Empty'};
+            return {type:'Clip', start:clip.start, setSpeed:function (ratio, ticks, reverse, pitch, ripple) {
+              calls.push([clip.nodeId, ratio, pitch, ripple]);
+              if (clip.ignore) return true;
+              clip.speed = ratio;
+              clip.duration.seconds = 8 / ratio;
+              clip.outPoint.seconds += 20;
+              if (clip.sideEffect) clip.sideEffect();
+            }};
+          }};
+        }
+        var qeSeq = { guid:'seq', getVideoTrackAt:function () { return qeTrack(video); },
+          getAudioTrackAt:function (i) { return qeTrack([music,voice,mic][i]); } };
+        qe = { project:{numSequences:1, getSequenceAt:function () { return qeSeq; }} };
+        ${setup}
+        result = JSON.parse((function () { ${script} })());
+      `);
+    }
+
+    it('retimes only native links once, preserving each trim and offset independently of pitch', async () => {
+      const host = await retime();
+      expect(host.calls).toEqual([['picture',2,false,false], ['voice',2,false,false], ['mic',2,false,false]]);
+      expect(host.result).toMatchObject({ success:true, expectedDuration:4, after:{outPoint:10},
+        linkedAudio:[{clipId:'voice', after:{outPoint:20, duration:4}}, {clipId:'mic', after:{start:4, outPoint:13}}] });
+    });
+
+    it('reports a linked item that silently ignored QE even when video was already at speed', async () => {
+      const host = await retime('video.speed = 2; video.duration.seconds = 4; voice.ignore = true;');
+      expect(host.result).toMatchObject({success:false, error:expect.stringContaining('voice')});
+    });
+
+    it('preflights every audio track and rejects the nearest unrelated QE item before editing', async () => {
+      const host = await retime('qeSeq.getAudioTrackAt = function () { return qeTrack(music); };');
+      expect(host.calls).toEqual([]);
+      expect(host.result).toMatchObject({success:false});
+    });
+
+    it('verifies video again after linked audio changes', async () => {
+      const host = await retime('mic.sideEffect = function () { video.start.seconds++; };');
+      expect(host.result).toMatchObject({success:false});
+    });
+
+    it('does not double-apply speed if Premiere propagates it to an audio link', async () => {
+      const host = await retime(`
+        video.getLinkedItems = function () { return [mic]; };
+        video.sideEffect = function () { mic.speed = 2; mic.duration.seconds = 4; mic.inPoint.seconds = 0; };
+      `);
+      expect(host.calls).toEqual([['picture', 2, false, false]]);
+      expect(host.result).toMatchObject({ success: true, linkedAudio: [{ changed: true, after: { inPoint: 5 } }] });
+    });
+
+    it('leaves coincident audio alone for an unlinked video', async () => {
+      const host = await retime('video.getLinkedItems = function () { return []; };');
+      expect(host.calls).toEqual([['picture', 2, false, false]]);
+      expect(host.result).toMatchObject({ success: true, linkedAudio: [] });
+    });
+
+    it('does not risk a picture-only edit when link discovery is unavailable', async () => {
+      const host = await retime('delete video.getLinkedItems;');
+      expect(host.calls).toEqual([]);
+      expect(host.result).toMatchObject({ success: false, error: expect.stringContaining('getLinkedItems') });
+    });
+
+    it('keeps an audio-only request scoped to that item', async () => {
+      const host = await retime('', 'voice');
+      expect(host.calls).toEqual([['voice',2,false,false]]);
+      expect(host.result).toMatchObject({success:true});
     });
   });
 

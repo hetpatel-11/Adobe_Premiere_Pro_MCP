@@ -189,7 +189,7 @@ export const timelineTools: ToolModule[] = [
   },
   {
     name: 'speed_change',
-    description: 'Changes only the addressed timeline item and checks its source range and duration. Linked items must be retimed separately; maintainAudio controls pitch only.',
+    description: 'Retimes the addressed item and, for video, its linked audio. Verifies each speed, source range, start and duration. maintainAudio controls pitch only.',
     inputSchema: z.object({
       clipId: z.string().describe('The ID of the clip'),
       speed: z.number().describe('Speed multiplier (0.1 = 10% speed, 2.0 = 200% speed)'),
@@ -750,7 +750,6 @@ async function speedChange(ctx: ToolContext, clipId: string, speed: number, main
         app.enableQE();
         var info = __findClip(${JSON.stringify(clipId)});
         if (!info) return JSON.stringify({ success: false, error: "Clip not found" });
-        var oldSpeed = info.clip.getSpeed();
         var ratio = __normalizeSpeedRatio(${speed});
         if (ratio == null) return JSON.stringify({ success: false, error: "Invalid speed" });
         // Addressed by id, not by whatever is on screen. __findClip() searches every
@@ -759,10 +758,7 @@ async function speedChange(ctx: ToolContext, clipId: string, speed: number, main
         // clip sits at the same track and index in a different one.
         var qeSeq = __qeSequenceFor(info.sequence);
         if (!qeSeq) return JSON.stringify({ success: false, error: "Could not address sequence '" + info.sequenceName + "' through the QE API." });
-        var qeTrack = info.trackType === 'video' ? qeSeq.getVideoTrackAt(info.trackIndex) : qeSeq.getAudioTrackAt(info.trackIndex);
-        var qeClip = __findQeClipByDomClip(qeTrack, info.clip);
-        var clip = info.clip;
-        function snapshot() {
+        function snapshot(clip) {
           return { start: Number(clip.start.seconds), duration: Number(clip.duration.seconds),
             inPoint: Number(clip.inPoint.seconds), outPoint: Number(clip.outPoint.seconds) };
         }
@@ -771,37 +767,92 @@ async function speedChange(ctx: ToolContext, clipId: string, speed: number, main
           time.seconds = seconds;
           return time;
         }
-        var before = snapshot();
-        // Use source seconds, not the timeline length of an already retimed clip.
-        var expected = (before.outPoint - before.inPoint) / ratio;
-        if (!isFinite(expected) || expected <= 0 || !isFinite(before.start)) {
-          return JSON.stringify({ success: false, error: "Invalid source range or timeline start" });
-        }
         var tolerance = (Number(info.sequence.timebase) / 254016000000 || 0) / 2 + 0.000001;
         function near(a, b) { return Math.abs(a - b) <= tolerance; }
-        var changed = Math.abs(oldSpeed - ratio) > 0.000001;
-        var failure = null;
-        try {
-          if (changed) {
-            __setClipSpeed(qeClip, info.clip, ratio, false, ${maintainAudio}, false);
-            // QE may extend to the media end. Restore the source trim first,
-            // then correct timeline duration only if it is still wrong.
-            var current = snapshot();
-            if (!near(current.inPoint, before.inPoint)) clip.inPoint = timeAt(before.inPoint);
-            if (!near(clip.outPoint.seconds, before.outPoint)) clip.outPoint = timeAt(before.outPoint);
-            if (!near(clip.duration.seconds, expected)) clip.end = timeAt(before.start + expected);
+        function atSpeed(speed) { return Math.abs(speed - ratio) <= 0.000001; }
+
+        // Resolve and snapshot the whole group before QE can change any member.
+        function prepare(item) {
+          var clip = item.clip;
+          var before = snapshot(clip);
+          var expected = (before.outPoint - before.inPoint) / ratio;
+          var oldSpeed = clip.getSpeed();
+          if (!isFinite(expected) || expected <= 0 || !isFinite(before.start) || !isFinite(oldSpeed)) {
+            throw new Error("Invalid source range, timeline start or speed for clip " + clip.nodeId);
           }
-        } catch (e2) { failure = e2.toString(); }
-        var after = snapshot();
-        var actualSpeed = clip.getSpeed();
-        var verified = !failure && Math.abs(actualSpeed - ratio) <= 0.000001 &&
-          near(after.start, before.start) && near(after.duration, expected) &&
-          near(after.inPoint, before.inPoint) && near(after.outPoint, before.outPoint);
-        return JSON.stringify({ success: verified, oldSpeed: oldSpeed, newSpeed: actualSpeed,
-          requestedSpeed: ratio, changed: Math.abs(actualSpeed - oldSpeed) > 0.000001,
-          expectedDuration: expected, before: before, after: after,
-          scope: "Only the addressed item is targeted. Retime linked audio separately; maintainAudio controls pitch only.",
-          error: verified ? null : (failure || "Speed, source range or duration verification failed; inspect the timeline before continuing.") });
+          var qeClip = null;
+          if (!atSpeed(oldSpeed)) {
+            var track = item.trackType === 'video' ? qeSeq.getVideoTrackAt(item.trackIndex) : qeSeq.getAudioTrackAt(item.trackIndex);
+            qeClip = __findQeClipByDomClip(track, clip);
+            // The shared lookup may return the nearest clip. Never retime a neighbour.
+            if (!qeClip || typeof qeClip.setSpeed !== 'function' || clip.start.ticks == null ||
+                String(qeClip.start.ticks) !== String(clip.start.ticks)) {
+              throw new Error("No exact QE target for clip " + clip.nodeId);
+            }
+          }
+          return { info: item, qeClip: qeClip, result: { clipId: clip.nodeId, oldSpeed: oldSpeed,
+            requestedSpeed: ratio, before: before, expectedDuration: expected } };
+        }
+        var targets = [prepare(info)];
+        if (info.trackType === 'video') {
+          if (!info.clip.getLinkedItems) throw new Error("Cannot determine linked audio: getLinkedItems unavailable");
+          var links = info.clip.getLinkedItems();
+          var count = links && (links.numItems != null ? links.numItems : links.length);
+          if (count == null || !isFinite(count) || count < 0 || count !== Math.floor(count)) throw new Error("Cannot determine linked audio");
+          var seen = {};
+          for (var i = 0; i < count; i++) {
+            var id = links[i].nodeId;
+            if (seen['id:' + id]) continue;
+            seen['id:' + id] = true;
+            var linked = __findClipInSequence(info.sequence, id);
+            if (!linked || String(linked.clip.nodeId) !== String(id)) throw new Error("Cannot resolve linked item " + id);
+            if (linked.trackType === 'audio') targets.push(prepare(linked));
+          }
+        }
+
+        function apply(target) {
+          var info = target.info;
+          var clip = info.clip;
+          var qeClip = target.qeClip;
+          var before = target.result.before;
+          var expected = target.result.expectedDuration;
+          if (!qeClip) return;
+          // Some hosts propagate the video change. Do not apply it twice.
+          if (!atSpeed(clip.getSpeed())) {
+            __setClipSpeed(qeClip, info.clip, ratio, false, ${maintainAudio}, false);
+            if (!atSpeed(clip.getSpeed())) throw new Error("Speed change was not applied");
+          }
+          // QE can extend to the media end. Restore each item's own source trim first.
+          if (!near(clip.inPoint.seconds, before.inPoint)) clip.inPoint = timeAt(before.inPoint);
+          if (!near(clip.outPoint.seconds, before.outPoint)) clip.outPoint = timeAt(before.outPoint);
+          if (!near(clip.duration.seconds, expected)) clip.end = timeAt(before.start + expected);
+        }
+        var failure = null;
+        for (var j = 0; j < targets.length; j++) {
+          try { apply(targets[j]); }
+          catch (editError) { failure = "Clip " + targets[j].result.clipId + ": " + editError.toString(); break; }
+        }
+        // Read back only after all writes: an audio edit can also affect picture.
+        var result = targets[0].result;
+        result.linkedAudio = [];
+        for (var k = 0; k < targets.length; k++) {
+          var report = targets[k].result;
+          var clip = targets[k].info.clip;
+          var after = report.after = snapshot(clip);
+          var before = report.before;
+          report.newSpeed = clip.getSpeed();
+          report.changed = Math.abs(report.newSpeed - report.oldSpeed) > 0.000001;
+          report.verified = atSpeed(report.newSpeed) && near(after.start, before.start) &&
+            near(after.duration, report.expectedDuration) && near(after.inPoint, before.inPoint) && near(after.outPoint, before.outPoint);
+          if (!report.verified && !failure) failure = "Speed, source range or duration verification failed for clip " + report.clipId;
+          if (k > 0) {
+            result.linkedAudio.push(report);
+            result.changed = result.changed || report.changed;
+          }
+        }
+        result.verified = result.success = !failure;
+        result.error = failure ? failure + "; inspect the timeline before continuing." : null;
+        return JSON.stringify(result);
       } catch (e) {
         return JSON.stringify({ success: false, error: e.toString() });
       }
