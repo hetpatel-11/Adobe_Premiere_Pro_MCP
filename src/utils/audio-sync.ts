@@ -5,7 +5,10 @@
  * Audio is decoded to mono 4 kHz PCM with ffmpeg, which is plenty for
  * locating speech or music and keeps a two-hour recording near 115 MB.
  */
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
+import { existsSync, mkdirSync } from 'fs';
+import { homedir } from 'os';
+import { dirname, join } from 'path';
 
 export const SYNC_SAMPLE_RATE = 4000;
 
@@ -20,23 +23,85 @@ export interface AlignmentResult {
   confidence: number;
 }
 
-export function decodeAudio(
+
+let resolved: Promise<string> | undefined;
+
+function works(bin: string): boolean {
+  try { return spawnSync(bin, ['-version'], { stdio: 'ignore' }).status === 0; } catch { return false; }
+}
+
+function cacheDir(): string {
+  return process.env.PREMIERE_MCP_CACHE_DIR || join(homedir(), '.premiere-mcp', 'ffmpeg');
+}
+
+function cachedBinary(): string | undefined {
+  try {
+    const dir = cacheDir();
+    const pkg = join(dir, 'node_modules', 'ffmpeg-static');
+    if (!existsSync(pkg)) return undefined;
+    const bin = join(pkg, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+    return existsSync(bin) && works(bin) ? bin : undefined;
+  } catch { return undefined; }
+}
+
+function installFfmpeg(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const dir = cacheDir();
+    mkdirSync(dir, { recursive: true });
+    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const env = { ...process.env, PATH: `${dirname(process.execPath)}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}` };
+    const child = spawn(npm, ['install', '--prefix', dir, 'ffmpeg-static', '--no-audit', '--no-fund', '--loglevel=error'],
+      { env, shell: process.platform === 'win32' });
+    let err = '';
+    child.stderr?.on('data', (c: Buffer) => { err += c.toString(); });
+    child.on('error', (e) => reject(new Error(`Could not run npm to install ffmpeg: ${e.message}`)));
+    child.on('close', (code) => code === 0 ? resolve()
+      : reject(new Error(`Automatic ffmpeg install failed (npm exit ${code}): ${err.trim().slice(-300)}`)));
+  });
+}
+
+/**
+ * Locate ffmpeg, installing a private copy on first use if none exists:
+ * FFMPEG_PATH, then PATH, then the cache, then `npm install ffmpeg-static` into the cache.
+ */
+export function resolveFfmpeg(): Promise<string> {
+  resolved ??= (async () => {
+    const env = process.env.FFMPEG_PATH;
+    if (env) {
+      if (works(env)) return env;
+      throw new Error(`FFMPEG_PATH is set to ${env} but it does not run.`);
+    }
+    if (works('ffmpeg')) return 'ffmpeg';
+    const cached = cachedBinary();
+    if (cached) return cached;
+    await installFfmpeg();
+    const fresh = cachedBinary();
+    if (!fresh) throw new Error('ffmpeg was installed but its binary could not be run. Install ffmpeg manually or set FFMPEG_PATH.');
+    return fresh;
+  })().catch((e) => { resolved = undefined; throw e; });
+  return resolved;
+}
+
+export function _resetFfmpegResolution(): void { resolved = undefined; }
+
+export async function decodeAudio(
   file: string,
   opts: { startSeconds?: number; durationSeconds?: number; ffmpegPath?: string } = {}
 ): Promise<Float32Array> {
+  const ffmpeg = opts.ffmpegPath || await resolveFfmpeg();
   return new Promise((resolve, reject) => {
     const args = ['-v', 'error', '-nostdin'];
     if (opts.startSeconds) args.push('-ss', String(opts.startSeconds));
     if (opts.durationSeconds) args.push('-t', String(opts.durationSeconds));
     args.push('-i', file, '-vn', '-ac', '1', '-ar', String(SYNC_SAMPLE_RATE), '-f', 'f32le', 'pipe:1');
-    const child = spawn(opts.ffmpegPath || process.env.FFMPEG_PATH || 'ffmpeg', args);
+    const child = spawn(ffmpeg, args);
     const chunks: Buffer[] = [];
     let stderr = '';
     child.stdout.on('data', (c: Buffer) => chunks.push(c));
     child.stderr.on('data', (c: Buffer) => { stderr += c.toString(); });
     child.on('error', (e: NodeJS.ErrnoException) =>
       reject(new Error(e.code === 'ENOENT'
-        ? 'ffmpeg was not found. Install ffmpeg or set FFMPEG_PATH.'
+        ? 'ffmpeg could not be started. Install ffmpeg or set FFMPEG_PATH.'
         : `Could not start ffmpeg: ${e.message}`)));
     child.on('close', (code) => {
       if (code !== 0) return reject(new Error(`ffmpeg failed for ${file}: ${stderr.trim() || `exit ${code}`}`));
