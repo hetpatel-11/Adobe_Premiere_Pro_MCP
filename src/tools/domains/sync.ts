@@ -9,7 +9,7 @@ import { moveClip } from './timeline.js';
 export const syncTools: ToolModule[] = [
   {
     name: 'sync_clips_by_audio',
-    description: 'Finds where a shorter clip\'s audio occurs inside a longer recording by waveform cross-correlation (installs ffmpeg automatically on first use if missing), and returns the offset in seconds with a confidence score. By default it only analyses source files and changes nothing. Pass apply to move a timeline clip to referenceTimelineStart + offset, which happens only when confidence >= minConfidence. The reference must contain the clip: if the clip is the longer file, swap them.',
+    description: 'Finds where a shorter clip\'s audio occurs inside a longer recording by waveform cross-correlation (downloads ffmpeg automatically on first use if missing), and returns the offset in seconds with a confidence score. By default it only analyses source files and changes nothing. Pass apply to move a timeline clip to referenceTimelineStart + offset, which happens only when confidence >= minConfidence. The reference must contain the clip: if the clip is the longer file, swap them.',
     inputSchema: z.object({
       referenceFile: z.string().describe('Absolute path to the longer recording that contains the clip\'s audio'),
       clipFile: z.string().describe('Absolute path to the shorter clip to locate'),

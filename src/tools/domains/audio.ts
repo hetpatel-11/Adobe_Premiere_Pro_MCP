@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { spawn } from 'child_process';
+import { ensureFfmpeg } from '../../utils/ffmpeg.js';
 import { existsSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -184,8 +185,10 @@ function resolveFfmpegBinary(): string | null {
 function checkFfmpegAvailable(): Promise<string | null> {
   return new Promise((resolve) => {
     const proc = spawn('ffmpeg', ['-version']);
-    const fallback = (): string | null =>
-      process.env.JEST_WORKER_ID ? null : resolveFfmpegBinary();
+    const fallback = (): Promise<string | null> | string | null =>
+      process.env.JEST_WORKER_ID
+        ? null
+        : resolveFfmpegBinary() ?? ensureFfmpeg().catch(() => null);
     proc.on('error', () => resolve(fallback()));
     proc.on('close', (code) => resolve(code === 0 ? 'ffmpeg' : fallback()));
   });
