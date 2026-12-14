@@ -327,7 +327,7 @@ async function removeFromTimeline(ctx: ToolContext, clipId: string, sequenceId?:
   return await ctx.bridge.executeScript(script);
 }
 
-async function moveClip(ctx: ToolContext, clipId: string, newTime: number): Promise<any> {
+export async function moveClip(ctx: ToolContext, clipId: string, newTime: number): Promise<any> {
   const script = `
       try {
         var info = __findClip(${JSON.stringify(clipId)});

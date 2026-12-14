@@ -19,7 +19,7 @@ Feedback and ideas welcome.
 
 **Operate local Adobe Premiere Pro projects through MCP.**
 
-283 Premiere tools behind `search_tools` / `invoke_tool`, 13 context resources, and 10 guided prompts for Codex, Claude Code, Claude Desktop, and other MCP clients. CEP is the supported production bridge; Adobe UXP is generally available; our native transcript companion is a preview.
+284 Premiere tools behind `search_tools` / `invoke_tool`, 13 context resources, and 10 guided prompts for Codex, Claude Code, Claude Desktop, and other MCP clients. CEP is the supported production bridge; Adobe UXP is generally available; our native transcript companion is a preview.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-5fd3c6.svg)](LICENSE.md)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg)](https://nodejs.org/)
@@ -60,7 +60,7 @@ Requirements:
 
 **Native transcript preview (#130).** [Adobe shipped UXP in Premiere 25.6](https://blog.developer.adobe.com/en/publish/2025/12/uxp-arrives-in-premiere-a-new-era-for-plugin-development). UXP uses native Premiere APIs, not the ExtendScript runner used by the MCP catalog. To evaluate it, enable developer mode and load `uxp-plugin/manifest.json` with UXP Developer Tool. Open MCP Transcripts, select one source clip in the Project panel, choose Transcribe and wait for Premiere, then save TXT or native JSON for timing. Availability depends on the host's [Transcript methods](https://developer.adobe.com/premiere-pro/uxp/ppro-reference/classes/transcript/). This manual companion isn't installed by the CLI, doesn't serve MCP requests, and hasn't been validated in Premiere. Keep CEP open for MCP.
 
-**Audio sync (#137).** No MCP tool currently matches waveforms. For a one-off alignment, use Synchronize > Audio in Premiere’s timeline. For a reusable project item, create a multicamera source sequence with audio synchronization in Premiere, then use `list_project_items` and `add_to_timeline` with its ID. Choose an empty destination because placement defaults to overwrite. Placing an existing multicam item does not synchronize it.
+**Audio sync (#137).** `sync_clips_by_audio` finds where a shorter clip's audio occurs inside a longer recording by waveform cross-correlation (requires `ffmpeg` on PATH, or set `FFMPEG_PATH`). It returns the offset in seconds plus a 0–1 confidence and changes nothing by default. Pass `apply: { clipId, referenceTimelineStart }` to move a timeline clip into sync; it refuses when confidence is below `minConfidence` (default 0.5). The reference must be the longer file. For a reusable synced project item, you can still create a multicamera source sequence with audio synchronization in Premiere, then use `list_project_items` and `add_to_timeline`.
 
 ### Codex plugin
 
@@ -145,14 +145,14 @@ This repository is currently validated for:
 
 Current catalog status as of August 31, 2026:
 
-- `283` catalog tools (`search_tools`, `get_tool_schema`, `invoke_tool`, plus 280 Premiere operations)
+- `284` catalog tools (`search_tools`, `get_tool_schema`, `invoke_tool`, plus 281 Premiere operations)
 - `tools/list` advertises the small always-on set by default (`search_tools`, `get_tool_schema`, `invoke_tool`, `verify_premiere_connection`, `list_sequences`). Set `PREMIERE_MCP_TOOLSET=full` to list every tool, which is what Claude Code native tool search indexes
 - coverage spans project setup, media ingest, bins, sequences, timeline editing, transitions, effects, keyframes, captions, markers, metadata, proxies, multicam, color, audio, exports, and higher-level assembly workflows
 - the catalog includes practical agent workflows such as product-spot assembly, motion-graphics demos, timeline razoring, caption reads, audio ducking, scene edit detection, EDL import, export readiness validation, and linked audio/video operations
 
 Most recent completed local live validation:
 
-- `283` catalog tools; `get_capabilities` reports `catalog.advertised` vs `catalog.tools`, local installation, and optional live connection state. `verify_premiere_connection` is the canonical read-only bridge and host readiness check
+- `284` catalog tools; `get_capabilities` reports `catalog.advertised` vs `catalog.tools`, local installation, and optional live connection state. `verify_premiere_connection` is the canonical read-only bridge and host readiness check
 - `0` known parked or placeholder tools are advertised
 - `import_ae_comps` is intentionally not advertised because Premiere returned `false` for real `.aep` fixtures in this environment and a generic `.aep` import can wedge the CEP bridge
 
@@ -252,7 +252,7 @@ For a real-host sweep, use a disposable Premiere project and run `node scripts/l
 
 ## Tools
 
-All `283` catalog tools have an implementation. `tools/list` advertises a small always-on set so hosts that dump every MCP schema do not spend the context window on unused Premiere operations (Anthropic tool-search / MCP progressive discovery). Call `search_tools` (BM25 `query` or regex `pattern`), optionally `get_tool_schema`, then `invoke_tool`. Set `PREMIERE_MCP_TOOLSET=full` to restore a flat 283-tool list. This catalog explains the editing surface in human terms. Start with `verify_premiere_connection`, then inspect the project before asking an agent to mutate it.
+All `284` catalog tools have an implementation. `tools/list` advertises a small always-on set so hosts that dump every MCP schema do not spend the context window on unused Premiere operations (Anthropic tool-search / MCP progressive discovery). Call `search_tools` (BM25 `query` or regex `pattern`), optionally `get_tool_schema`, then `invoke_tool`. Set `PREMIERE_MCP_TOOLSET=full` to restore a flat 284-tool list. This catalog explains the editing surface in human terms. Start with `verify_premiere_connection`, then inspect the project before asking an agent to mutate it.
 
 ### Discovery and project inspection
 
