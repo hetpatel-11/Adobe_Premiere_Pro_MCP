@@ -56,15 +56,22 @@ const root = dirname(fileURLToPath(import.meta.url));
 const bridgeSource = join(root, 'cep-plugin');
 const tempDirectory = process.env.PREMIERE_TEMP_DIR || join(process.platform === 'win32' ? (process.env.TEMP || process.env.TMP || 'C:/Temp') : '/tmp', 'premiere-mcp-bridge');
 
+function signedPanel(target) {
+  return existsSync(join(target, 'META-INF', 'signatures.xml'));
+}
+
 function installCepBridge() {
+  mkdirSync(tempDirectory, { recursive: true });
   let target;
   if (process.platform === 'darwin') {
     target = join(homedir(), 'Library', 'Application Support', 'Adobe', 'CEP', 'extensions', 'MCPBridgeCEP');
+    if (signedPanel(target)) return;
     for (let version = 9; version <= 15; version += 1) {
       spawnSync('defaults', ['write', 'com.adobe.CSXS.' + version, 'PlayerDebugMode', '-bool', 'true'], { stdio: 'ignore' });
     }
   } else if (process.platform === 'win32') {
     target = join(process.env.APPDATA || homedir(), 'Adobe', 'CEP', 'extensions', 'MCPBridgeCEP');
+    if (signedPanel(target)) return;
     for (let version = 9; version <= 15; version += 1) {
       spawnSync('reg.exe', ['add', 'HKCU\\\\Software\\\\Adobe\\\\CSXS.' + version, '/v', 'PlayerDebugMode', '/t', 'REG_SZ', '/d', '1', '/f'], { stdio: 'ignore' });
     }
@@ -74,7 +81,6 @@ function installCepBridge() {
 
   if (!existsSync(bridgeSource)) throw new Error('The bundled CEP bridge is missing. Reinstall the MCP bundle.');
   cpSync(bridgeSource, target, { recursive: true, force: true });
-  mkdirSync(tempDirectory, { recursive: true });
 }
 
 try {

@@ -11,7 +11,7 @@ function readableTranscript(raw) {
 async function run(action) {
     const ppro = require('premierepro');
     const api = ppro.Transcript;
-    if (!api || !api.hasTranscript) throw new Error('Transcript API unavailable in this Premiere build.');
+    if (!api) throw new Error('Transcript API unavailable in this Premiere build.');
     const project = await ppro.Project.getActiveProject();
     if (!project) throw new Error('Open a project first.');
     const selection = await ppro.ProjectUtils.getSelection(project);
@@ -19,18 +19,26 @@ async function run(action) {
     if (!items || items.length !== 1) throw new Error('Select one source clip in the Project panel.');
     const clip = await ppro.ClipProjectItem.cast(items[0]);
     if (!clip) throw new Error('Select a source clip, not a bin.');
-    const exists = await api.hasTranscript(clip);
+    if (typeof clip.isSequence === 'function' && await clip.isSequence()) {
+        throw new Error('Select a source clip, not a sequence.');
+    }
+    // Transcription and export shipped in 25.6; hasTranscript arrived in 26.3.
+    const canCheck = typeof api.hasTranscript === 'function';
+    const exists = canCheck ? await api.hasTranscript(clip) : undefined;
     if (action === 'transcribe') {
         if (exists) return 'Transcript already exists. Choose an export format.';
-        if (!api.transcribeClipProjectItem) throw new Error('Native transcription unavailable in this Premiere build.');
+        if (typeof api.transcribeClipProjectItem !== 'function') throw new Error('Native transcription unavailable in this Premiere build.');
         const result = await api.transcribeClipProjectItem(clip);
         if (result === false) throw new Error('Premiere rejected transcription.');
-        return await api.hasTranscript(clip) ? 'Transcript ready.' : 'Requested. Wait for Premiere to finish before saving.';
+        return canCheck && await api.hasTranscript(clip) ? 'Transcript ready.' : 'Requested. Wait for Premiere to finish before saving.';
     }
-    if (!exists) throw new Error('No transcript yet. Transcribe first or wait for Premiere to finish.');
+    if (typeof api.exportToJSON !== 'function') throw new Error('Native transcript export unavailable in this Premiere build.');
+    if (exists === false) throw new Error('No transcript yet. Transcribe first or wait for Premiere to finish.');
     const raw = await api.exportToJSON(clip);
+    if (typeof raw !== 'string' || !raw.trim()) {
+        throw new Error('Premiere returned an empty transcript. Transcribe first or wait for Premiere to finish.');
+    }
     const output = action === 'txt' ? readableTranscript(raw) : raw;
-    if (!output) throw new Error('Premiere returned an empty transcript.');
     const file = await require('uxp').storage.localFileSystem.getFileForSaving(`transcript.${action}`, { types: [action] });
     if (!file) return 'Save canceled.';
     await file.write(output);

@@ -60,7 +60,7 @@ Requirements:
 
 **Native transcript preview (#130).** [Adobe shipped UXP in Premiere 25.6](https://blog.developer.adobe.com/en/publish/2025/12/uxp-arrives-in-premiere-a-new-era-for-plugin-development). UXP uses native Premiere APIs, not the ExtendScript runner used by the MCP catalog. To evaluate it, enable developer mode and load `uxp-plugin/manifest.json` with UXP Developer Tool. Open MCP Transcripts, select one source clip in the Project panel, choose Transcribe and wait for Premiere, then save TXT or native JSON for timing. Availability depends on the host's [Transcript methods](https://developer.adobe.com/premiere-pro/uxp/ppro-reference/classes/transcript/). This manual companion isn't installed by the CLI, doesn't serve MCP requests, and hasn't been validated in Premiere. Keep CEP open for MCP.
 
-**Audio sync (#137).** No MCP tool currently matches waveforms. Use Premiere’s audio synchronization or create a multicamera source sequence there, then use `list_project_items` and `add_to_timeline` with the resulting project item. Placing an existing multicam item does not synchronize it.
+**Audio sync (#137).** No MCP tool currently matches waveforms. For a one-off alignment, use Synchronize > Audio in Premiere’s timeline. For a reusable project item, create a multicamera source sequence with audio synchronization in Premiere, then use `list_project_items` and `add_to_timeline` with its ID. Choose an empty destination because placement defaults to overwrite. Placing an existing multicam item does not synchronize it.
 
 ### Codex plugin
 

@@ -1018,9 +1018,10 @@ export class PremiereProBridge implements PremiereProTransport {
       };
     }
 
-    const nextStep = launched
+    const guidance = launched
       ? 'Premiere was launched but the MCP Bridge panel did not connect in time. When Premiere finishes opening, confirm Window > Extensions > MCP Bridge is visible, then run verify_premiere_connection once. Do not retry other tools yet.'
       : BRIDGE_PANEL_NOT_RUNNING;
+    const nextStep = `${guidance} If the panel already says Connected, compare its Watching path with the server directory (${this.tempDir}). Set PREMIERE_TEMP_DIR in the active client to match, then restart the client.`;
     return {
       ready: false,
       success: false,
