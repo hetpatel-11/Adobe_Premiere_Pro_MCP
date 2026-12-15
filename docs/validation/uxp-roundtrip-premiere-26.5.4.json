@@ -1,0 +1,31 @@
+{
+  "testDate": "2026-12-15",
+  "environment": {
+    "os": "macOS 26.7.3",
+    "premiere": "26.5.4",
+    "uxpDeveloperTool": "2.4.0"
+  },
+  "command": "node scripts/check-uxp-bridge.mjs",
+  "observedResponses": [
+    {
+      "hostVersion": "26.5.4",
+      "projectName": "Test.prproj",
+      "sequenceName": null
+    },
+    {
+      "hostVersion": "26.5.4",
+      "projectName": "Test.prproj",
+      "sequenceName": "Test"
+    }
+  ],
+  "automatedValidation": {
+    "build": "passed",
+    "testSuitesPassed": 35,
+    "testsPassed": 688
+  },
+  "limits": [
+    "Premiere 26.5.3 was not tested.",
+    "Native smoke test only: remaining manual acceptance checks are not claimed complete.",
+    "Native transcription, transcript status checks, and export were not tested or added to the queue."
+  ]
+}
