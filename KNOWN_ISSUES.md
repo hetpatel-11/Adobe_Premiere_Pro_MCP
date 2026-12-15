@@ -87,35 +87,26 @@ Applying an effect through the DOM index therefore landed on the gap and returne
 `success: true` having modified nothing. Resolve QE items by matching `start.ticks` against the
 DOM clip and skipping anything whose `type` is not `"Clip"`.
 
-### The UXP panel does not load
+### UXP panel and native bridge need host validation
 
-Status: confirmed non-functional
+Status: preview; a live Premiere Pro 26.5.3 round trip is not yet verified.
 
-`uxp-plugin/` is shipped and registers cleanly, but the panel body renders empty in
-Premiere Pro 26.0.2. Three independent faults, any one of which is sufficient:
+Older versions of `uxp-plugin/` were confirmed non-functional in Premiere 26.0.2:
+wrong host module (`premiere` instead of `premierepro`), missing entrypoint setup,
+and `permissions` instead of `requiredPermissions`. The current preview uses
+`premierepro`, registers its `transcripts` entrypoint with `entrypoints.setup`,
+and requests folder-scoped filesystem permission. These source changes are not
+proof that the panel renders or its native calls work in Premiere.
 
-- `bridge.js` calls `require('premiere')`. The Premiere UXP module is `premierepro`;
-  there is no `premiere` module, so the require throws at load and nothing in the
-  file is ever defined.
-- Nothing calls `require('uxp').entrypoints.setup(...)`. A manifestVersion 5 panel
-  has to register its entrypoint or the body is never attached.
-- The manifest declares `permissions`; the key UXP reads is `requiredPermissions`.
+The manual transcript panel now has an opt-in read-only queue for the
+`get_active_sequence` diagnostic. It does not execute ExtendScript, consume CEP
+commands, publish a CEP heartbeat or route MCP catalog tools. CEP remains the
+supported production editing bridge. Native transcription/status/export through
+the queue are deferred to separate changes.
 
-Confirmed by contrast with an unrelated UXP plugin that does load and run in the
-same Premiere install: it requires `premierepro`, calls `entrypoints.setup()`, and
-uses `requiredPermissions`.
-
-`index.html` is also CEP-style markup — 29 plain HTML elements, no Spectrum
-components, and a large `<style>` block. UXP supports a restricted subset and
-silently renders nothing for markup outside it, so the UI would need rebuilding
-even once the script loads.
-
-Practical consequence:
-
-- the CEP panel is the only working bridge
-- the file-queue race fixed on the server and CEP sides is still present in
-  `uxp-plugin/bridge.js`; it was left alone deliberately, because a fix there
-  cannot be executed or verified
+See [the UXP round-trip check](docs/uxp-roundtrip.md) for exact setup and manual
+acceptance steps. A native-host result must be captured before claiming the UXP
+bridge works on a particular Premiere version.
 
 ### `get_render_queue_status`
 

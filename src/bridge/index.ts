@@ -5,6 +5,7 @@
  * using various methods including UXP, ExtendScript, and file-based communication.
  */
 
+import { UxpBridge, type NativeActiveSequence } from './uxp.js';
 import { Logger } from '../utils/logger.js';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -867,6 +868,11 @@ export class PremiereProBridge implements PremiereProTransport {
     // Mirror getDefaultTempPath in CEP, including for direct stdio launches.
     const base = process.platform === 'win32' ? process.env.TEMP || process.env.TMP || 'C:\\Temp' : '/tmp';
     this.tempDir = process.env.PREMIERE_TEMP_DIR || join(base, 'premiere-mcp-bridge');
+  }
+
+  /** Read-only diagnostic; independent of CEP readiness and script execution. */
+  async getNativeActiveSequence(timeoutMs = 10000): Promise<NativeActiveSequence> {
+    return new UxpBridge(join(this.tempDir, 'uxp')).getActiveSequence(timeoutMs);
   }
 
   async initialize(): Promise<void> {
