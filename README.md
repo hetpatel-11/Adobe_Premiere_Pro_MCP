@@ -38,6 +38,10 @@ Feedback and ideas welcome.
 
 [Website](https://premiere-mcp.com/) | [Install](#install) | [Codex plugin](#codex-plugin) | [Claude Code plugin](#claude-code-plugin) | [Verify](#verify-the-install) | [Telemetry](#telemetry) | [Privacy Policy](PRIVACY.md) | [Terms of Service](TERMS.md) | [Security](SECURITY.md)
 
+<p align="center">
+  <img src="images/demo.png" width="440" alt="Premiere Pro MCP panel preview showing connection status, bridge controls and activity">
+</p>
+
 ## Install
 
 The supported bridge is the included **CEP panel**. Install the npm package on the same computer as Premiere Pro and your MCP client:
@@ -125,10 +129,6 @@ npm run setup:mac # macOS
 On Windows, use `npm run setup:win` from PowerShell after `npm install` and `npm run build`.
 
 ---
-
-<p align="center">
-  <img src="images/demo.png" width="440" alt="Premiere Pro MCP panel preview showing connection status, bridge controls and activity">
-</p>
 
 ## Current Status
 
