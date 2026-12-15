@@ -87,16 +87,17 @@ Applying an effect through the DOM index therefore landed on the gap and returne
 `success: true` having modified nothing. Resolve QE items by matching `start.ticks` against the
 DOM clip and skipping anything whose `type` is not `"Clip"`.
 
-### UXP panel and native bridge need host validation
+### UXP bridge preview validation scope
 
-Status: preview; a live Premiere Pro 26.5.3 round trip is not yet verified.
+Status: preview; read-only round trip verified in Premiere Pro 26.5.4.
+The originally requested 26.5.3 remains untested.
 
 Older versions of `uxp-plugin/` were confirmed non-functional in Premiere 26.0.2:
 wrong host module (`premiere` instead of `premierepro`), missing entrypoint setup,
 and `permissions` instead of `requiredPermissions`. The current preview uses
 `premierepro`, registers its `transcripts` entrypoint with `entrypoints.setup`,
-and requests folder-scoped filesystem permission. These source changes are not
-proof that the panel renders or its native calls work in Premiere.
+and requests folder-scoped filesystem permission. The panel loaded successfully
+and returned the actual project and sequence through the native API in 26.5.4.
 
 The manual transcript panel now has an opt-in read-only queue for the
 `get_active_sequence` diagnostic. It does not execute ExtendScript, consume CEP
@@ -105,8 +106,8 @@ supported production editing bridge. Native transcription/status/export through
 the queue are deferred to separate changes.
 
 See [the UXP round-trip check](docs/uxp-roundtrip.md) for exact setup and manual
-acceptance steps. A native-host result must be captured before claiming the UXP
-bridge works on a particular Premiere version.
+acceptance steps and the captured 26.5.4 result. Other host versions, complete
+lifecycle/error behavior and the manual transcript buttons still need validation.
 
 ### `get_render_queue_status`
 

@@ -13,9 +13,12 @@ transcription APIs, or replace the production CEP bridge.
    `/tmp/premiere-mcp-bridge/uxp` on macOS. Use the same `PREMIERE_TEMP_DIR` for
    preparation and the check if overriding it. The existing CEP installation
    and client configuration need no changes.
-3. In Premiere Pro 26.5.3, use a disposable, non-sensitive project and activate
+3. In Premiere Pro 26.5.4 (the tested version), use a disposable, non-sensitive project and activate
    a sequence whose name you can recognize.
-4. With Premiere's UXP development support enabled, load this checkout's
+4. Enable **Premiere Pro > Settings > Plugins > Enable developer mode**, save
+   your project, and restart Premiere. Enable UXP Developer Tool's own developer
+   mode through its normal setup prompt. Confirm Premiere appears under
+   **Connected Apps** in UXP Developer Tool, then load this checkout's
    `uxp-plugin/manifest.json` through Adobe UXP Developer Tool. Open **MCP
    Transcripts**. Loading a development panel is a manual setup step; this
    script does not install the panel or change developer-mode settings.
@@ -70,7 +73,16 @@ Automated tests exercise the actual Node client and UXP queue module together
 using a filesystem adapter and a stub native host. They cover success, no active
 sequence/project, rejected scripts and operations, mismatched IDs, malformed
 requests, expired commands, CEP isolation, timeout cleanup and disconnects.
-These tests do not establish that the UXP panel loads or runs in Premiere.
-A real Premiere 26.5.3 round trip is still required before marking this milestone
-complete. Native transcription, status checks and transcript export are follow-up
-work, not capabilities of this queue.
+The panel was also loaded and tested manually in **Premiere Pro 26.5.4** on
+macOS 26.7.3 using UXP Developer Tool 2.4.0 on 2026-12-15. The Node diagnostic
+received the actual project `Test.prproj` and active sequence `Test`. An earlier
+request with no active sequence returned `sequenceName: null`. The build and all
+35 test suites / 688 tests passed. See the [captured host results](validation/uxp-roundtrip-premiere-26.5.4.json).
+
+**26.5.3 has not been tested**: Premiere updated during setup, so the original
+requested version is still unverified. This evidence is a read-only smoke test,
+not production validation of every lifecycle/error path or another OS/version.
+The remaining manual acceptance checks above are still a checklist, not claims
+of completed testing. Native transcription, status checks and transcript export
+remain separate follow-up work; the existing manual transcript buttons were not
+exercised in this smoke test.
