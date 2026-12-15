@@ -2,6 +2,13 @@
 
 All notable changes are documented here. Releases use semantic versioning.
 
+## [1.3.0] - 2026-12-15
+
+- Find a clip in a longer recording with `sync_clips_by_audio`. Preview the offset before moving a clip.
+- Fix linked audio retiming, named-bin imports and audio effect readback (#131, #132, #133).
+- Improve launcher compatibility and connection diagnostics. Find the redesigned panel under Window > Extensions > Premiere Pro MCP.
+- Share a checksum-verified FFmpeg download between audio matching and silence detection.
+
 ## [1.2.11] - 2026-10-24
 
 - `import_media` puts the file in `binName` when that bin exists, and returns failure when it does not. The previous call imported to the project root and echoed the bin name anyway.
