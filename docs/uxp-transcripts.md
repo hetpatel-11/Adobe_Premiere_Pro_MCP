@@ -28,9 +28,24 @@ server is not changed by editing or building this checkout.
    that ID. The immediate result is `requested`; poll status until `ready` or
    `failed`. Export and compare the text to the speech yourself.
 
-No live validation of the NEW queue methods is claimed until these steps run
-against the reloaded panel. Existing native manual JSON/TXT exports and the
-read-only sequence round trip have been verified separately.
+## Captured live validation
+
+On 2026-12-15 in Premiere 26.5.4, the reloaded panel returned `ready` with the
+selected source's native ID. `transcribe_clip` returned `already_exists`; native
+JSON before and after was byte-identical. JSON export matched the earlier manual
+native export. The new TXT preserved all 14 segments, 299 words and three Premiere
+speaker labels with source-relative millisecond timestamps. See the
+[captured results](validation/uxp-transcripts-premiere-26.5.4.json).
+
+**Starting and completing a fresh transcription is still pending.** Existing
+transcript preservation is not proof of a successful new transcription. Live
+failure/progress paths and other host versions remain untested. The build and all
+36 test suites / 712 tests pass.
+
+If new requests return `INVALID_REQUEST` or `UNSUPPORTED_OPERATION` after a
+reload, confirm UXP Developer Tool points at this checkout's manifest. Save your
+project, restart Premiere, load the matching panel and reconnect its folder. In
+testing, the old queue continued answering until Premiere was restarted.
 
 ## MCP catalog tools
 

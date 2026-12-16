@@ -1,0 +1,27 @@
+{
+  "testDate": "2026-12-15",
+  "hostVersion": "26.5.4",
+  "project": "Test.prproj",
+  "observed": {
+    "get_transcript_status": "ready",
+    "transcribe_clip_existing_source": "already_exists",
+    "existingTranscriptByteForByteUnchanged": true,
+    "export_transcript_json": "passed",
+    "export_transcript_txt": "passed",
+    "nativeJsonMatchesManualExport": true,
+    "txtPreservesTextAndSpeakers": true,
+    "segmentCount": 14,
+    "wordCount": 299,
+    "speakerCount": 3,
+    "timestampFormat": "source-relative HH:MM:SS.mmm"
+  },
+  "automatedValidation": {
+    "testSuitesPassed": 36,
+    "testsPassed": 712,
+    "build": "passed"
+  },
+  "pending": [
+    "Fresh native transcription start/completion on an untranscribed source.",
+    "Live native failure/progress states; other Premiere versions remain untested."
+  ]
+}
