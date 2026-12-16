@@ -1,12 +1,5 @@
 // Native UXP companion. Never claim CEP commands or publish a CEP heartbeat.
-function readableTranscript(raw) {
-    const { segments } = JSON.parse(raw);
-    const lines = (segments || []).map(segment => segment.text ||
-        (segment.words || []).map(word => word.text).filter(Boolean).join(' '));
-    const text = lines.join('\n').trim();
-    if (!text) throw new Error('No readable segments. Save JSON to inspect the native transcript.');
-    return text + '\n';
-}
+const { formatTranscript: readableTranscript } = require('./transcript.js');
 
 async function run(action) {
     const ppro = require('premierepro');
@@ -45,7 +38,7 @@ async function run(action) {
     return `Saved ${file.name}.`;
 }
 
-const buttons = Array.from(document.querySelectorAll('button'));
+const buttons = Array.from(document.querySelectorAll('#transcribe, #txt, #json'));
 const statusLine = document.getElementById('status');
 for (const button of buttons) {
     button.addEventListener('click', async () => {
@@ -56,3 +49,50 @@ for (const button of buttons) {
         finally { buttons.forEach(item => { item.disabled = false; }); }
     });
 }
+
+
+// The preview bridge has its own namespace and user-selected folder permission.
+// It does not claim CEP commands or report a CEP heartbeat.
+const uxp = require('uxp');
+const bridgeStatus = document.getElementById('bridge-status');
+const nativeBridge = require('./roundtrip.js').createRoundtripBridge({
+    ppro: require('premierepro'),
+    host: uxp.host,
+    onStatus: message => { bridgeStatus.textContent = message; },
+});
+let panelVisible = false;
+let connectionRequest = 0;
+const connectButton = document.getElementById('connect-bridge');
+const disconnectButton = document.getElementById('disconnect-bridge');
+connectButton.addEventListener('click', async () => {
+    connectButton.disabled = true;
+    const request = ++connectionRequest;
+    try {
+        const folder = await uxp.storage.localFileSystem.getFolder();
+        if (folder && panelVisible && request === connectionRequest) await nativeBridge.start(folder);
+    } catch (error) { bridgeStatus.textContent = error.message || String(error); }
+    finally { connectButton.disabled = false; }
+});
+disconnectButton.addEventListener('click', async () => {
+    connectionRequest++;
+    await nativeBridge.stop();
+    bridgeStatus.textContent = 'Native bridge disconnected.';
+});
+uxp.entrypoints.setup({
+    panels: {
+        transcripts: {
+            show() { panelVisible = true; },
+            async hide() {
+                panelVisible = false;
+                connectionRequest++;
+                await nativeBridge.stop();
+                bridgeStatus.textContent = 'Native bridge disconnected. Connect again to resume.';
+            },
+            async destroy() {
+                panelVisible = false;
+                connectionRequest++;
+                await nativeBridge.stop();
+            },
+        },
+    },
+});

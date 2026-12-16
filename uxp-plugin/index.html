@@ -1,6 +1,10 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>MCP Transcripts</title>
 <style>body{background:#222;color:#eee;font:14px sans-serif;padding:16px;max-width:400px}button{padding:8px;margin:4px;border-radius:6px;border:0;background:#444;color:white}#transcribe{background:#315dc8}p{line-height:1.5}</style></head>
-<body><h2>Clip transcript</h2><p>Select one source clip in the Project panel. Transcription uses Premiere’s default language settings.</p>
+<body><h2>Clip transcript</h2><p>Select one source clip in the Project panel. Transcription uses Premiere’s preferences. Speaker identification is controlled in Premiere; export preserves its labels.</p>
 <button id="transcribe">Transcribe</button><button id="txt">Save text</button><button id="json">Save JSON</button>
-<p role="status" id="status">Export JSON to keep word timing.</p><script src="bridge.js"></script></body></html>
+<p role="status" id="status">Text includes source timestamps and speaker labels; JSON also keeps word timing.</p><h3>Native transcript bridge preview</h3>
+<p>Run the round-trip check script, then connect to the UXP folder it prints. This grants access only to the folder you select. Native requests can check/export the selected source transcript or create one if missing. Keep this panel visible during the check.</p>
+<button id="connect-bridge">Connect bridge folder</button><button id="disconnect-bridge">Disconnect</button>
+<p role="status" id="bridge-status">Disconnected. CEP remains the editing bridge.</p>
+<script src="bridge.js"></script></body></html>
