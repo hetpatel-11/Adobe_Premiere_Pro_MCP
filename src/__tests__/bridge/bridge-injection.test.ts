@@ -40,6 +40,7 @@ const NOT_SCRIPT_BUILDERS = new Set([
   'constructor', 'initialize', 'cleanup', 'executeScript', 'waitForResponse',
   'detectPremiereProInstallation', 'initializeCommunication', 'isConnected',
   'getTempDir', 'runDiagnostics', 'getNativeActiveSequence',
+  'getNativeTranscriptStatus', 'transcribeNativeClip', 'exportNativeTranscript',
   'setupTempDirectory', 'findPremiereLaunchPath', 'ensureHost',
   'isPremiereProcessRunning', 'launchPremiere', 'waitForStartedHeartbeat',
   'readHeartbeat', 'timeoutMessage', 'findInstalledMediaEncoder',

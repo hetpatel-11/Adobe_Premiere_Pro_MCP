@@ -99,11 +99,12 @@ and `permissions` instead of `requiredPermissions`. The current preview uses
 and requests folder-scoped filesystem permission. The panel loaded successfully
 and returned the actual project and sequence through the native API in 26.5.4.
 
-The manual transcript panel now has an opt-in read-only queue for the
-`get_active_sequence` diagnostic. It does not execute ExtendScript, consume CEP
-commands, publish a CEP heartbeat or route MCP catalog tools. CEP remains the
-supported production editing bridge. Native transcription/status/export through
-the queue are deferred to separate changes.
+The separate transcript follow-up adds opt-in native status, transcription and
+export requests alongside the read-only sequence diagnostic. It does not execute
+ExtendScript, consume CEP commands or publish a CEP heartbeat. CEP remains the
+supported production editing bridge. The new native MCP operations require a
+matching server build and panel reload; see [the transcript workflow](docs/uxp-transcripts.md)
+for pending live tests and status/speaker-labeling limitations.
 
 See [the UXP round-trip check](docs/uxp-roundtrip.md) for exact setup and manual
 acceptance steps and the captured 26.5.4 result. Other host versions, complete

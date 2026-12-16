@@ -10,6 +10,12 @@ import { UxpBridge } from '../../bridge/uxp.js';
 type NativePanel = { start(folder: unknown): Promise<void>; stop(): Promise<void> };
 const source = readFileSync(join(__dirname, '../../../uxp-plugin/roundtrip.js'), 'utf8');
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+function transcriptModule() {
+  const context = { module: { exports: {} } };
+  runInNewContext(readFileSync(join(__dirname, '../../../uxp-plugin/transcript.js'), 'utf8'), context);
+  return context.module.exports;
+}
+
 function folderAdapter(directory: string) {
   return {
     nativePath: directory,
@@ -36,7 +42,7 @@ describe('read-only native UXP round trip', () => {
     directory = await fs.mkdtemp(join(tmpdir(), 'premiere-uxp-test-'));
     getActiveSequence = jest.fn().mockResolvedValue({ name: 'Interview — v02' });
     getActiveProject = jest.fn().mockResolvedValue({ name: 'Scratch project', getActiveSequence });
-    const context = { module: { exports: {} }, setTimeout, clearTimeout };
+    const context = { module: { exports: {} }, setTimeout, clearTimeout, require: (name: string) => { if (name === './transcript.js') return transcriptModule(); throw new Error(name); } };
     runInNewContext(source, context);
     const api = context.module.exports as { createRoundtripBridge(options: unknown): NativePanel };
     panel = api.createRoundtripBridge({
@@ -169,6 +175,7 @@ describe('native panel lifecycle registration', () => {
       require: (name: string) => {
         if (name === 'uxp') return uxp;
         if (name === 'premierepro') return {};
+        if (name === './transcript.js') return transcriptModule();
         if (name === './roundtrip.js') return { createRoundtripBridge: () => native };
         throw new Error(`Unexpected module ${name}`);
       },

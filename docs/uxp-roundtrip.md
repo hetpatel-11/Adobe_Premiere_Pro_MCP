@@ -1,5 +1,9 @@
 # Read-only UXP bridge round-trip check
 
+This page records the original #138 milestone. The separate transcript follow-up
+extends the queue and MCP catalog; see [native transcripts](uxp-transcripts.md)
+for the current feature-branch behavior and pending live checks.
+
 This is the first bridge milestone for #130. It sends a named request from the
 Node server bridge to the native `premierepro` module and returns the active
 project and sequence names. It does not add an MCP tool, edit the project, call

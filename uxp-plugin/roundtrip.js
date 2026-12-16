@@ -1,10 +1,14 @@
 // Named native operations only: this queue cannot execute ExtendScript or arbitrary JavaScript.
 const COMMAND = /^uxp-command-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json$/i;
 
-async function dispatch(request, ppro, host) {
+async function dispatch(request, ppro, host, transcripts) {
+    if (['get_transcript_status', 'transcribe_clip', 'export_transcript'].includes(request.method)) {
+        return transcripts.run(request.method, request.params, request.expiresAt);
+    }
     if (request.method !== 'get_active_sequence') {
         throw Object.assign(new Error('Unsupported native UXP operation.'), { code: 'UNSUPPORTED_OPERATION' });
     }
+    if (request.params !== undefined) throw Object.assign(new Error('Active sequence requests take no parameters.'), { code: 'INVALID_REQUEST' });
     if (!ppro.Project || typeof ppro.Project.getActiveProject !== 'function') {
         throw Object.assign(new Error('Native Project API unavailable in this Premiere build.'), { code: 'API_UNAVAILABLE' });
     }
@@ -15,6 +19,7 @@ async function dispatch(request, ppro, host) {
 }
 
 function createRoundtripBridge({ ppro, host, onStatus, schedule = setTimeout, cancel = clearTimeout, now = Date.now }) {
+    const transcripts = require('./transcript.js').createTranscriptController({ ppro, host });
     let folder = null;
     let generation = 0;
     let timer = null;
@@ -36,7 +41,7 @@ function createRoundtripBridge({ ppro, host, onStatus, schedule = setTimeout, ca
         if (generation !== token) return;
         const valid = request && request.protocol === 1 && request.id === id &&
             typeof request.method === 'string' && Number.isFinite(request.expiresAt) &&
-            Object.keys(request).every(key => ['protocol', 'id', 'method', 'expiresAt'].includes(key));
+            Object.keys(request).every(key => ['protocol', 'id', 'method', 'expiresAt', 'params'].includes(key));
         if (!valid) {
             await reply(id, { ok: false, error: { code: 'INVALID_REQUEST', message: 'Invalid UXP request envelope.' } });
             return;
@@ -44,7 +49,7 @@ function createRoundtripBridge({ ppro, host, onStatus, schedule = setTimeout, ca
         // Never execute abandoned requests after the client has already timed out.
         if (request.expiresAt <= now() || request.expiresAt > now() + 60000) return;
         let response;
-        try { response = { ok: true, result: await dispatch(request, ppro, host) }; }
+        try { response = { ok: true, result: await dispatch(request, ppro, host, transcripts) }; }
         catch (error) { response = { ok: false, error: { code: error.code || 'HOST_ERROR', message: error.message || String(error) } }; }
         if (generation === token && now() < request.expiresAt) await reply(id, response);
     }
@@ -94,7 +99,7 @@ function createRoundtripBridge({ ppro, host, onStatus, schedule = setTimeout, ca
             // A stop or newer connect may have arrived while the old poll finished.
             if (generation !== token) return;
             folder = selectedFolder;
-            onStatus(`Read-only bridge connected: ${folder.nativePath}`);
+            onStatus(`Native bridge connected: ${folder.nativePath}`);
             inFlight = poll(token);
         },
         stop,

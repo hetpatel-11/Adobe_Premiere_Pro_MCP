@@ -1,12 +1,5 @@
 // Native UXP companion. Never claim CEP commands or publish a CEP heartbeat.
-function readableTranscript(raw) {
-    const { segments } = JSON.parse(raw);
-    const lines = (segments || []).map(segment => segment.text ||
-        (segment.words || []).map(word => word.text).filter(Boolean).join(' '));
-    const text = lines.join('\n').trim();
-    if (!text) throw new Error('No readable segments. Save JSON to inspect the native transcript.');
-    return text + '\n';
-}
+const { formatTranscript: readableTranscript } = require('./transcript.js');
 
 async function run(action) {
     const ppro = require('premierepro');
@@ -83,7 +76,7 @@ connectButton.addEventListener('click', async () => {
 disconnectButton.addEventListener('click', async () => {
     connectionRequest++;
     await nativeBridge.stop();
-    bridgeStatus.textContent = 'Read-only bridge disconnected.';
+    bridgeStatus.textContent = 'Native bridge disconnected.';
 });
 uxp.entrypoints.setup({
     panels: {
@@ -93,7 +86,7 @@ uxp.entrypoints.setup({
                 panelVisible = false;
                 connectionRequest++;
                 await nativeBridge.stop();
-                bridgeStatus.textContent = 'Read-only bridge disconnected. Connect again to resume.';
+                bridgeStatus.textContent = 'Native bridge disconnected. Connect again to resume.';
             },
             async destroy() {
                 panelVisible = false;
