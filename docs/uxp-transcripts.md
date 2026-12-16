@@ -37,10 +37,15 @@ native export. The new TXT preserved all 14 segments, 299 words and three Premie
 speaker labels with source-relative millisecond timestamps. See the
 [captured results](validation/uxp-transcripts-premiere-26.5.4.json).
 
-**Starting and completing a fresh transcription is still pending.** Existing
-transcript preservation is not proof of a successful new transcription. Live
-failure/progress paths and other host versions remain untested. The build and all
-36 test suites / 712 tests pass.
+A newly imported, non-sensitive synthetic AIFF then reported no transcript.
+`transcribe_clip` returned `requested`; the first subsequent status check returned
+`ready` with `hasTranscript: true`. Both native JSON and timed TXT exports
+succeeded. The 11.1-second transcript contained 33 words, with one recognition
+substitution (`Premiere` became `Premier`, ignoring case/punctuation). TXT
+preserved the actual native words exactly; no spelling correction was invented.
+
+Live failure/progress paths, long recordings and other host versions remain
+untested. The build and all 36 test suites / 712 tests pass.
 
 If new requests return `INVALID_REQUEST` or `UNSUPPORTED_OPERATION` after a
 reload, confirm UXP Developer Tool points at this checkout's manifest. Save your

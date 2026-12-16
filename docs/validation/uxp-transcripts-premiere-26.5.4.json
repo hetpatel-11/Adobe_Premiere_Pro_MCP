@@ -13,7 +13,31 @@
     "segmentCount": 14,
     "wordCount": 299,
     "speakerCount": 3,
-    "timestampFormat": "source-relative HH:MM:SS.mmm"
+    "timestampFormat": "source-relative HH:MM:SS.mmm",
+    "freshTranscription": {
+      "source": "uxp-transcription-smoke-test.aiff",
+      "syntheticNonSensitiveSpeech": true,
+      "initialHasTranscript": false,
+      "requestStatus": "requested",
+      "subsequentStatus": "ready",
+      "subsequentHasTranscript": true,
+      "exportTxt": "passed",
+      "exportJson": "passed",
+      "txtPreservesNativeWords": true,
+      "segmentCount": 1,
+      "wordCount": 33,
+      "sourceEndSeconds": 11.1,
+      "recognitionDifferencesIgnoringCaseAndPunctuation": [
+        {
+          "expected": [
+            "premiere"
+          ],
+          "actual": [
+            "premier"
+          ]
+        }
+      ]
+    }
   },
   "automatedValidation": {
     "testSuitesPassed": 36,
@@ -21,7 +45,8 @@
     "build": "passed"
   },
   "pending": [
-    "Fresh native transcription start/completion on an untranscribed source.",
-    "Live native failure/progress states; other Premiere versions remain untested."
+    "Other Premiere versions, including 26.5.3, remain untested.",
+    "Native failure/progress states and long recordings are covered by automated cases but not a live native smoke test.",
+    "Speaker-identification accuracy and source-to-edited-sequence time mapping are outside this change."
   ]
 }
