@@ -39,7 +39,7 @@ Feedback and ideas welcome.
 [Website](https://premiere-mcp.com/) | [Install](#install) | [Codex plugin](#codex-plugin) | [Claude Code plugin](#claude-code-plugin) | [Verify](#verify-the-install) | [Telemetry](#telemetry) | [Privacy Policy](PRIVACY.md) | [Terms of Service](TERMS.md) | [Security](SECURITY.md)
 
 <p align="center">
-  <img src="images/demo.png" width="440" alt="Premiere Pro MCP panel preview showing connection status, bridge controls and activity">
+  <img src="images/workspace.png" width="100%" alt="Premiere Pro workspace with the connected Premiere Pro MCP panel docked to the right of the Program Monitor and timeline">
 </p>
 
 ## Install
