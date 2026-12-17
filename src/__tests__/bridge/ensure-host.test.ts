@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { spawn, execFile } from 'node:child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -61,7 +62,7 @@ describe('ensureHost', () => {
       if (cb) cb(err, '', '');
       return {} as never;
     }) as never);
-    mockSpawn.mockReturnValue({ unref: jest.fn() } as never);
+    mockSpawn.mockReturnValue({ unref: jest.fn(), on: jest.fn() } as never);
   });
 
   afterEach(() => {
@@ -171,6 +172,30 @@ describe('ensureHost', () => {
       expect(result.launched).toBe(true);
       expect(result.ready).toBe(false);
       expect(result.userActionRequired).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it('does not crash when the launched Premiere process emits an async spawn error', async () => {
+    const restore = stubProcessPlatform('win32');
+    try {
+      const adobeRoot = joinPremiereHostPath(process.env.ProgramFiles || 'C:\\Program Files', 'Adobe');
+      mockFs.readdir.mockImplementation(async (target) => {
+        if (String(target) === adobeRoot) return ['Adobe Premiere Pro 2026'] as never;
+        return [] as never;
+      });
+      mockFs.access.mockResolvedValue(undefined);
+      mockFs.readFile.mockRejectedValue(new Error('ENOENT'));
+      const child = Object.assign(new EventEmitter(), { unref: jest.fn() });
+      mockSpawn.mockReturnValue(child as never);
+
+      const bridge = new PremiereProBridge();
+      await bridge.initialize();
+      await bridge.ensureHost({ launchIfNeeded: true, waitMs: 20 });
+
+      // An EventEmitter with no 'error' listener throws here, as Node would crash the process.
+      expect(() => child.emit('error', Object.assign(new Error('spawn EACCES'), { code: 'EACCES' }))).not.toThrow();
     } finally {
       restore();
     }
