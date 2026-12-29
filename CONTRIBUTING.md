@@ -136,3 +136,7 @@ A good PR includes:
 - whether docs were updated
 
 If you add, remove, or materially change a tool, mention it explicitly in the PR summary.
+
+## Changing the CEP panel
+
+`cep-plugin/` is signed, and any edit to it, including the version in `mcp-version.json`, makes the signature stale. Contributors can leave the signature alone. The maintainer runs `npm run sign:cep` and commits the result before a release; packaging fails until then.

@@ -3,9 +3,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { signatureProblems } from './verify-cep-signature.mjs';
 
 const execFileAsync = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const problems = signatureProblems(join(root, 'cep-plugin'));
+if (problems.length) throw new Error(`CEP panel signature is out of date: ${problems.join('; ')}. Run npm run sign:cep.`);
 const packageJson = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const outputDirectory = join(root, 'release-artifacts');
 const stagingDirectory = join(root, '.mcpb-staging');
@@ -65,13 +68,13 @@ function installCepBridge() {
   let target;
   if (process.platform === 'darwin') {
     target = join(homedir(), 'Library', 'Application Support', 'Adobe', 'CEP', 'extensions', 'MCPBridgeCEP');
-    if (signedPanel(target)) return;
+    if (signedPanel(target) && !signedPanel(bridgeSource)) return;
     for (let version = 9; version <= 15; version += 1) {
       spawnSync('defaults', ['write', 'com.adobe.CSXS.' + version, 'PlayerDebugMode', '-bool', 'true'], { stdio: 'ignore' });
     }
   } else if (process.platform === 'win32') {
     target = join(process.env.APPDATA || homedir(), 'Adobe', 'CEP', 'extensions', 'MCPBridgeCEP');
-    if (signedPanel(target)) return;
+    if (signedPanel(target) && !signedPanel(bridgeSource)) return;
     for (let version = 9; version <= 15; version += 1) {
       spawnSync('reg.exe', ['add', 'HKCU\\\\Software\\\\Adobe\\\\CSXS.' + version, '/v', 'PlayerDebugMode', '/t', 'REG_SZ', '/d', '1', '/f'], { stdio: 'ignore' });
     }

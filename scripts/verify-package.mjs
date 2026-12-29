@@ -7,6 +7,8 @@ const requiredPaths = [
   'dist/cli.js',
   'cep-plugin/CSXS/manifest.xml',
   'cep-plugin/bridge-cep.js',
+  'cep-plugin/META-INF/signatures.xml',
+  'cep-plugin/mimetype',
   'scripts/install-macos.sh',
   'scripts/install-windows.ps1',
   'scripts/doctor-macos.sh',

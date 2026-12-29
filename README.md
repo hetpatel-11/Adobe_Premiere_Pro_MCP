@@ -98,7 +98,7 @@ Restart Premiere Pro, open `Window > Extensions > Premiere Pro MCP`, set the bri
 
 > Run `verify_premiere_connection`. Make no changes.
 
-The MCPB bundle is unsigned. Install it only from this repository's GitHub Releases. CEP release archives are labeled accurately as unsigned or self-signed; self-signed does not mean Adobe Marketplace trusted.
+The MCPB bundle is unsigned. Install it only from this repository's GitHub Releases. The CEP panel inside it, and in the npm package, is self-signed so Premiere can check that its files are intact; self-signed does not mean Adobe Marketplace trusted.
 
 ### MCP client configuration
 
@@ -391,7 +391,7 @@ Use MCP introspection in your client for each tool's exact input schema and retu
 
 ## Real Limits
 
-- A self-signed CEP `.zxp` confirms archive integrity but is not Adobe Marketplace approval or a public trust guarantee. The reproducible signing workflow requires private certificate secrets and target-platform Premiere validation.
+- A self-signed CEP `.zxp` confirms archive integrity but is not Adobe Marketplace approval or a public trust guarantee. The maintainer signs with `npm run sign:cep` after any change to `cep-plugin/`; packaging fails if the signature is stale.
 
 This project is much more usable than the original prototype, but it is not magic.
 

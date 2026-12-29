@@ -39,10 +39,10 @@
     "test": "jest",
     "lint": "eslint src --ext .ts",
     "format": "prettier --write src/**/*.ts",
-    "prepack": "npm run build",
+    "prepack": "npm run build && node scripts/verify-cep-signature.mjs",
     "pack:check": "node scripts/verify-package.mjs",
     "bundle:mcpb": "node scripts/build-mcpb.mjs",
-    "sign:zxp": "node scripts/sign-zxp.mjs",
+    "sign:cep": "node scripts/sign-cep.mjs",
     "create:self-signed-zxp-cert": "node scripts/create-self-signed-zxp-cert.mjs"
   },
   "keywords": [
