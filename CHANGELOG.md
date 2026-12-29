@@ -2,10 +2,11 @@
 
 All notable changes are documented here. Releases use semantic versioning.
 
-## [Unreleased]
+## [1.3.1] - 2026-12-29
 
 - Ship the CEP panel self-signed in the npm package, the MCPB bundle and git checkouts. Premiere rejected the unsigned panel with "Signature verification failed" for some users even with PlayerDebugMode set (#100, #121, #145).
 - The Claude Desktop launcher updates a signed panel when the bundle carries a signed one. It previously skipped any signed panel, which would have blocked later updates.
+- The panel asks once per install whether you would like to star the project on GitHub.
 
 ## [1.3.0] - 2026-12-15
 

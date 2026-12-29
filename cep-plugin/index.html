@@ -224,6 +224,7 @@
 
         button.update-copy svg { width: 14px; height: 14px; display: block; }
         .update-actions { margin-top: 8px; grid-template-columns: auto; justify-content: start; }
+        .star-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
         .update-actions button { padding-left: 0; padding-right: 8px; }
 
         /* Queue and log */
@@ -332,6 +333,19 @@
                 <button class="utility" type="button" id="updateLaterButton" onclick="updateLater()">Later</button>
             </div>
             <p class="hint" id="updateBannerStatus" style="margin: 6px 0 0;"></p>
+        </section>
+
+        <section class="update-banner" id="starBanner" hidden>
+            <div class="banner-head">
+                <h2>Finding this helpful?</h2>
+            </div>
+            <p class="hint" style="margin: 4px 0 0;">
+                We'd appreciate a star on GitHub. It helps other editors find the project.
+            </p>
+            <div class="star-actions">
+                <button class="primary" type="button" onclick="openStarPage()">Star on GitHub</button>
+                <button class="utility" type="button" onclick="dismissStarPrompt()">No thanks</button>
+            </div>
         </section>
 
         <section class="section">

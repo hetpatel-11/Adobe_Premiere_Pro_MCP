@@ -380,6 +380,41 @@
         return false;
     };
 
+    // Asked once per install, after the bridge has proved useful. The flag lives
+    // in the user's panel config, so updating the panel does not ask again.
+    var STAR_URL = 'https://github.com/hetpatel-11/Adobe_Premiere_Pro_MCP';
+    var STAR_AFTER_COMMANDS = 5;
+
+    MCPPremiereBridge.prototype.setStarBannerVisible = function(visible) {
+        var banner = document.getElementById('starBanner');
+        if (!banner) return;
+        if (visible) banner.removeAttribute('hidden');
+        else banner.setAttribute('hidden', '');
+    };
+
+    MCPPremiereBridge.prototype.noteCommandSucceeded = function() {
+        this.successfulCommands = (this.successfulCommands || 0) + 1;
+        if (this.successfulCommands !== STAR_AFTER_COMMANDS) return;
+        try {
+            var panelConfig = readExistingPanelConfig();
+            if (panelConfig.starPromptShown) return;
+            // Saved before showing: if it cannot be saved, stay quiet rather than
+            // ask again in every session.
+            panelConfig.starPromptShown = true;
+            fs.writeFileSync(getPanelConfigPath(), JSON.stringify(panelConfig, null, 2));
+            this.setStarBannerVisible(true);
+        } catch (e) {}
+    };
+
+    MCPPremiereBridge.prototype.openStarPage = function() {
+        this.setStarBannerVisible(false);
+        try {
+            this.csInterface.openURLInDefaultBrowser(STAR_URL);
+        } catch (e) {
+            this.log('Could not open the browser. The project is at ' + STAR_URL, 'warning');
+        }
+    };
+
     function ensureDirectory(dirPath) {
         if (!dirPath) return null;
         var resolvedPath = path.resolve(dirPath);
@@ -544,6 +579,7 @@
 
                     self.log('Command completed: ' + command.id, 'info');
                     self.updateCommandStatus(command.id, 'completed');
+                    if (result && result.success) self.noteCommandSucceeded();
                 } catch (e) {
                     if (!responsePublished) {
                         try {
@@ -1080,6 +1116,8 @@
     window.saveTelemetryPreference = function() { if (window.bridge) window.bridge.saveTelemetryPreference(); };
     window.clearLog = function() { if (window.bridge) window.bridge.clearLog(); };
     window.copyUpdateCommand = function() { if (window.bridge) window.bridge.copyUpdateCommand(); };
+    window.openStarPage = function() { if (window.bridge) window.bridge.openStarPage(); };
+    window.dismissStarPrompt = function() { if (window.bridge) window.bridge.setStarBannerVisible(false); };
     window.updateLater = function() { if (window.bridge) window.bridge.updateLater(); };
     document.addEventListener('DOMContentLoaded', function() {
         window.bridge = new MCPPremiereBridge();
