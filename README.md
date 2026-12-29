@@ -4,7 +4,9 @@
 
 ### Now building ytimesy
 
-I'm currently actively building [ytimesy](https://github.com/y-times-y/ytimesy), an AI software engineer that runs in the cloud.<br>
+I'm currently actively building [ytimesy](https://github.com/y-times-y/ytimesy), the open-source coding agent app.
+Run a team of agents on your Mac or in the cloud, with the Claude, ChatGPT or Grok plan you already have.<br>
+
 Feedback and ideas welcome.
 
 [**Check out ytimesy →**](https://github.com/y-times-y/ytimesy)
