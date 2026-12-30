@@ -217,7 +217,8 @@ These issues were real and are now resolved in the current code:
 - `create_sequence` could create a sequence in Premiere but still report failure after a bridge timeout
 - `create_sequence` could open the native New Sequence dialog because it used the wrong API; it now requires a preset and uses `newSequence`.
 - `export_frame` called a non-existent API and now uses the QE export path
-- `remove_effect`, `remove_effect_by_name`, and `remove_all_effects` were deleted. Premiere 26 has no `components.remove` or QE `removeVideoEffect` API, so those tools could only report failure.
+- `remove_effect`, `remove_effect_by_name`, and `remove_all_effects` were deleted. Premiere 26 has no `components.remove` or QE `removeVideoEffect` API, so those tools could only report failure. `remove_effect` has since returned through the UXP companion (`createRemoveComponentAction`); it needs that panel loaded and open.
+- A modal dialog open in Premiere made every tool wait out its full timeout and then advise quitting Premiere. Tools now fail within seconds with "Premiere is not running scripts" once the panel's ping has been stuck for 8 s (needs the updated CEP panel).
 - the branded workflow response returned the wrong message due to object spread order
 - `add_marker`, `update_marker`, `delete_marker`, `list_markers`, `lock_track` and
   `toggle_track_visibility` required a `sequenceId` and then ignored it, always operating on
