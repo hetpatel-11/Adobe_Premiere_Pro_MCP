@@ -21,7 +21,7 @@ Feedback and ideas welcome.
 
 **Operate local Adobe Premiere Pro projects through MCP.**
 
-284 Premiere tools behind `search_tools` / `invoke_tool`, 13 context resources, and 10 guided prompts for Codex, Claude Code, Claude Desktop, and other MCP clients. CEP is the supported production bridge; Adobe UXP is generally available; our native transcript companion is a preview.
+289 Premiere tools behind `search_tools` / `invoke_tool`, 13 context resources, and 10 guided prompts for Codex, Claude Code, Claude Desktop, and other MCP clients. CEP is the supported production bridge; Adobe UXP is generally available; our native transcript companion is a preview.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-5fd3c6.svg)](LICENSE.md)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg)](https://nodejs.org/)
@@ -64,7 +64,7 @@ Requirements:
 - Adobe Premiere Pro 2020+
 - Premiere Pro, the MCP client, and this package on the same computer
 
-**Native transcript preview (#130).** [Adobe shipped UXP in Premiere 25.6](https://blog.developer.adobe.com/en/publish/2025/12/uxp-arrives-in-premiere-a-new-era-for-plugin-development). UXP uses native Premiere APIs, not the ExtendScript runner used by the MCP catalog. To evaluate it, enable developer mode and load `uxp-plugin/manifest.json` with UXP Developer Tool. Open MCP Transcripts, select one source clip in the Project panel, choose Transcribe and wait for Premiere, then save TXT or native JSON for timing. Availability depends on the host's [Transcript methods](https://developer.adobe.com/premiere-pro/uxp/ppro-reference/classes/transcript/). This manual companion isn't installed by the CLI, doesn't serve MCP requests, and hasn't been validated in Premiere. Keep CEP open for MCP.
+**Native transcript preview (#130).** [Adobe shipped UXP in Premiere 25.6](https://blog.developer.adobe.com/en/publish/2025/12/uxp-arrives-in-premiere-a-new-era-for-plugin-development). UXP uses native Premiere APIs, not the ExtendScript runner used by the MCP catalog. To evaluate it, enable developer mode and load `uxp-plugin/manifest.json` with UXP Developer Tool. Open MCP Transcripts, select one source clip in the Project panel, choose Transcribe and wait for Premiere, then save TXT or native JSON for timing. Availability depends on the host's [Transcript methods](https://developer.adobe.com/premiere-pro/uxp/ppro-reference/classes/transcript/). The companion isn't installed by the CLI. While it is open it also answers one MCP request the CEP bridge cannot serve, `remove_effect`, through a file mailbox in the bridge directory's `uxp/` folder (default macOS path only). Neither path has been validated in Premiere yet. Keep CEP open for MCP.
 
 **Audio sync (#137).** `sync_clips_by_audio` finds where a shorter clip's audio occurs inside a longer recording by waveform cross-correlation (uses `FFMPEG_PATH` or `ffmpeg` on PATH; if neither exists it downloads a private static copy (about 19 MB) into `~/.premiere-mcp/bin` on first use, with no npm or package manager needed; `detect_silence` shares it). It returns the offset in seconds plus a 0–1 confidence and changes nothing by default. Pass `apply: { clipId, referenceTimelineStart }` to move a timeline clip into sync; it refuses when confidence is below `minConfidence` (default 0.5). The reference must be the longer file. For a reusable synced project item, you can still create a multicamera source sequence with audio synchronization in Premiere, then use `list_project_items` and `add_to_timeline`.
 
@@ -158,14 +158,14 @@ This repository is currently validated for:
 
 Current catalog status as of August 31, 2026:
 
-- `284` catalog tools (`search_tools`, `get_tool_schema`, `invoke_tool`, plus 281 Premiere operations)
+- `289` catalog tools (`search_tools`, `get_tool_schema`, `invoke_tool`, plus 286 Premiere operations)
 - `tools/list` advertises the small always-on set by default (`search_tools`, `get_tool_schema`, `invoke_tool`, `verify_premiere_connection`, `list_sequences`). Set `PREMIERE_MCP_TOOLSET=full` to list every tool, which is what Claude Code native tool search indexes
 - coverage spans project setup, media ingest, bins, sequences, timeline editing, transitions, effects, keyframes, captions, markers, metadata, proxies, multicam, color, audio, exports, and higher-level assembly workflows
 - the catalog includes practical agent workflows such as product-spot assembly, motion-graphics demos, timeline razoring, caption reads, audio ducking, scene edit detection, EDL import, export readiness validation, and linked audio/video operations
 
 Most recent completed local live validation:
 
-- `284` catalog tools; `get_capabilities` reports `catalog.advertised` vs `catalog.tools`, local installation, and optional live connection state. `verify_premiere_connection` is the canonical read-only bridge and host readiness check
+- `289` catalog tools; `get_capabilities` reports `catalog.advertised` vs `catalog.tools`, local installation, and optional live connection state. `verify_premiere_connection` is the canonical read-only bridge and host readiness check
 - `0` known parked or placeholder tools are advertised
 - `import_ae_comps` is intentionally not advertised because Premiere returned `false` for real `.aep` fixtures in this environment and a generic `.aep` import can wedge the CEP bridge
 
@@ -265,7 +265,7 @@ For a real-host sweep, use a disposable Premiere project and run `node scripts/l
 
 ## Tools
 
-All `284` catalog tools have an implementation. `tools/list` advertises a small always-on set so hosts that dump every MCP schema do not spend the context window on unused Premiere operations (Anthropic tool-search / MCP progressive discovery). Call `search_tools` (BM25 `query` or regex `pattern`), optionally `get_tool_schema`, then `invoke_tool`. Set `PREMIERE_MCP_TOOLSET=full` to restore a flat 284-tool list. This catalog explains the editing surface in human terms. Start with `verify_premiere_connection`, then inspect the project before asking an agent to mutate it.
+All `289` catalog tools have an implementation. `tools/list` advertises a small always-on set so hosts that dump every MCP schema do not spend the context window on unused Premiere operations (Anthropic tool-search / MCP progressive discovery). Call `search_tools` (BM25 `query` or regex `pattern`), optionally `get_tool_schema`, then `invoke_tool`. Set `PREMIERE_MCP_TOOLSET=full` to restore a flat 289-tool list. This catalog explains the editing surface in human terms. Start with `verify_premiere_connection`, then inspect the project before asking an agent to mutate it.
 
 ### Discovery and project inspection
 
@@ -285,7 +285,7 @@ All `284` catalog tools have an implementation. `tools/list` advertises a small 
 
 | Tools | What they do |
 | :--- | :--- |
-| `create_project` / `open_project` / `save_project` / `save_project_as` / `close_project` | Project lifecycle and file operations. |
+| `create_project` / `open_project` / `save_project` / `save_project_as` / `close_project` | Project lifecycle and file operations. Every tool edits the active project: `open_project` also activates a project that is already open and fails, listing the open projects, when Premiere will not switch. `save_project` takes `projectPath` to save an open project without activating it. |
 | `import_media` / `import_folder` / `import_image_sequence` | Bring video, audio, stills, or image sequences into the project. |
 | `import_fcp_xml` / `import_sequences_from_project` / `import_sequences` | Import supported timeline interchange or sequences from another project. |
 | `create_bin` / `rename_bin` / `delete_bin` / `create_smart_bin` | Create and organize project-panel bins. |
@@ -331,11 +331,14 @@ All `284` catalog tools have an implementation. `tools/list` advertises a small 
 | Tools | What they do |
 | :--- | :--- |
 | `list_available_effects` / `list_clip_effects` / `get_effect_properties` | Discover installed effects, applied effects, and their properties. |
-| `apply_effect` | Add a visual/audio effect component. Identifies and reads back the new component. Premiere 26 has no scripting API to remove effects. |
+| `apply_effect` | Add a visual/audio effect component. Identifies and reads back the new component. |
+| `remove_effect` | Take one effect off a video clip. ExtendScript cannot on Premiere 26, so this goes through the UXP companion (`uxp-plugin/`, must be loaded and open) and its `createRemoveComponentAction`. |
 | `batch_apply_effect` / `copy_effects_between_clips` / `copy_effect_values` | Apply or copy effect treatments across clips. |
 | `set_effect_property` / `set_color_value` / `set_blend_mode` | Change supported effect parameters, color values, and blend modes. |
 | `color_correct` / `apply_lut` / `stabilize_clip` | Apply basic correction, LUTs, or Warp Stabilizer. |
-| `crop_clip` / `add_adjustment_layer` / `get_clip_adjustment_layer` | Crop a clip or use an adjustment layer for shared treatment. |
+| `crop_clip` / `add_adjustment_layer` / `get_clip_adjustment_layer` | Crop a clip or place an existing adjustment layer over a range for shared treatment. |
+| `create_adjustment_layer` | Make a real Adjustment Layer item. No scripting API exists for this, so it clicks File > New > Adjustment Layer and accepts the dialog (macOS, English UI, Accessibility permission). |
+| `premiere_dialog` | See and close a modal dialog (Return or Escape). A modal dialog blocks every script; tools now fail in seconds with "Premiere is not running scripts" instead of timing out. macOS, Accessibility permission. |
 | `set_clip_properties` / `set_clip_properties_batch` | Set opacity, scale, rotation, and position with verified per-property output. |
 | `set_clip_position` / `set_clip_scale` / `set_clip_rotation` / `set_clip_anchor_point` | Address individual Motion transform values. |
 | `add_keyframe` / `get_keyframes` / `remove_keyframe` / `remove_keyframe_range` | Create, inspect, and remove parameter keyframes. |
@@ -373,6 +376,7 @@ All `284` catalog tools have an implementation. `tools/list` advertises a small 
 | :--- | :--- |
 | `validate_project_for_export` / `get_encoder_presets` / `get_export_file_extension` | Validate a delivery, discover readable user `.epr` presets, and resolve output extensions. |
 | `export_sequence` / `add_to_render_queue` | Queue a sequence through Adobe Media Encoder using a real preset path or exact preset name. |
+| `start_export_job` / `get_export_job_status` | Render inside Premiere (`exportAsMediaDirect`, no Media Encoder) without blocking the call: get a `jobId` at once, then poll. |
 | `get_render_queue_status` / `start_batch_encode` | Report queue-monitoring availability or start supported batch encoding. |
 | `export_frame` / `capture_frame` | Write a still image from a sequence or capture a frame. |
 | `export_as_fcp_xml` / `export_aaf` / `export_omf` | Export supported interchange formats. |
@@ -406,7 +410,7 @@ Use MCP introspection in your client for each tool's exact input schema and retu
 
 This project is much more usable than the original prototype, but it is not magic.
 
-- Premiere scripting still does not expose every UI operation cleanly.
+- Premiere scripting still does not expose every UI operation cleanly. Creating an adjustment layer has no API at all on Premiere 26; `create_adjustment_layer` and `premiere_dialog` drive the menu and keyboard through macOS System Events, which needs Accessibility permission and an English UI and is not available on Windows.
 - Professional title design still depends on real MOGRT assets or external graphics workflows.
 - `get_render_queue_status` is only useful when Adobe Media Encoder integration is available.
 - The best results come from real source footage, real audio, and real brand assets. The automation layer assembles and manipulates them; it does not replace editorial judgment.

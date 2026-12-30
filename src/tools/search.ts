@@ -129,6 +129,11 @@ const TOOL_ALIASES: Record<string, string> = {
   list_sequence_tracks: 'clips on tracks video audio',
   get_active_sequence: 'current timeline open sequence',
   verify_premiere_connection: 'bridge panel connected launch premiere',
+  premiere_dialog: 'modal popup window blocked stuck ok cancel press return escape',
+  create_adjustment_layer: 'new adjustment layer file menu grade color correct',
+  remove_effect: 'delete effect lumetri component uxp take off',
+  start_export_job: 'render export background async long direct no ame',
+  get_export_job_status: 'render progress done export job',
 };
 
 function tokenize(text: string): string[] {

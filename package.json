@@ -1,7 +1,7 @@
 {
   "name": "adobe-premiere-pro-mcp",
   "version": "1.3.2",
-  "description": "MCP Bridge for Adobe Premiere Pro with a searchable catalog of 280 Premiere tools.",
+  "description": "MCP Bridge for Adobe Premiere Pro with a searchable catalog of 289 Premiere tools.",
   "main": "dist/index.js",
   "bin": {
     "premiere-pro-mcp": "dist/cli.js"

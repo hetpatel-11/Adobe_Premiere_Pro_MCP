@@ -90,3 +90,47 @@ describe('CEP panel heartbeat', () => {
     );
   });
 });
+
+describe('CEP panel heartbeat reports what is in flight', () => {
+  const lastHeartbeat = (fs: { writeFileSync: jest.Mock }) =>
+    JSON.parse(fs.writeFileSync.mock.calls[fs.writeFileSync.mock.calls.length - 1][1]);
+
+  it('marks a pending ping, so the server can tell a modal dialog from a slow command', () => {
+    const { bridge, fs } = loadPanel();
+    const callbacks: Array<(result: string) => void> = [];
+    bridge.getTempDirectory = () => '/tmp/premiere-mcp-bridge';
+    bridge.isConnected = true;
+    bridge.evalScriptBusy = false;
+    bridge.csInterface = { evalScript: (_s: string, cb: (result: string) => void) => { callbacks.push(cb); } };
+
+    bridge.pingHost();
+    bridge.writeHeartbeat();
+    const pending = lastHeartbeat(fs);
+    expect(pending.evalKind).toBe('ping');
+    expect(typeof pending.evalStartedAt).toBe('number');
+
+    callbacks[0]('26.0.2');
+    bridge.writeHeartbeat();
+    expect(lastHeartbeat(fs)).toMatchObject({ evalKind: null, evalStartedAt: null });
+  });
+
+  it('marks a command with its id until the native callback returns', () => {
+    jest.useFakeTimers();
+    const { bridge, fs } = loadPanel();
+    const callbacks: Array<(result: string) => void> = [];
+    bridge.getTempDirectory = () => '/tmp/premiere-mcp-bridge';
+    bridge.isConnected = true;
+    bridge.csInterface = {
+      getHostEnvironment: () => ({ appName: 'PPRO', appVersion: '26.0.0' }),
+      evalScript: (_s: string, cb: (result: string) => void) => { callbacks.push(cb); },
+    };
+
+    bridge.executeExtendScript('return 1;', () => {}, undefined, 'cmd-42');
+    bridge.writeHeartbeat();
+    expect(lastHeartbeat(fs)).toMatchObject({ evalKind: 'command', evalCommandId: 'cmd-42' });
+
+    callbacks[0]('1');
+    bridge.writeHeartbeat();
+    expect(lastHeartbeat(fs)).toMatchObject({ evalKind: null, evalCommandId: null });
+  });
+});

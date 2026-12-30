@@ -2420,7 +2420,7 @@ function buildExpandedToolScript(name: string, args: Record<string, any>): strin
             });
             if (!adjItem) adjItem = adjFallback;
           }
-          if (!adjItem) return fail("No adjustment layer in this project. Create one with File > New > Adjustment Layer, then run add_adjustment_layer again. A transparent PNG is not an adjustment layer.");
+          if (!adjItem) return fail("No adjustment layer in this project. Create one with create_adjustment_layer (or File > New > Adjustment Layer), then run add_adjustment_layer again. A transparent PNG is not an adjustment layer.");
           var savedInSec = null;
           var savedOutSec = null;
           var hadSavedRange = false;

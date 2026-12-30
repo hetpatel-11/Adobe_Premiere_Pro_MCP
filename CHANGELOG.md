@@ -2,6 +2,15 @@
 
 All notable changes are documented here. Releases use semantic versioning.
 
+## [Unreleased]
+
+- A modal dialog in Premiere no longer looks like a hang. The CEP heartbeat reports what the scripting slot is doing; when the panel's own `app.version` ping has been pending for 8 s, tools fail at once with "Premiere is not running scripts", name the dialog when macOS allows, and withdraw the command so it does not run later. Timeouts now say whether this command is still running or another one (possibly another session's) held Premiere. Reinstall the CEP panel to get this.
+- `premiere_dialog` lists Premiere's windows and presses Return or Escape in the open dialog (macOS).
+- `create_adjustment_layer` makes a real adjustment layer through File > New > Adjustment Layer, since Premiere 26 has no scripting API for it (macOS). `add_adjustment_layer` points to it when the project has none.
+- `remove_effect` is back, through the UXP companion: ExtendScript cannot remove a component on Premiere 26, UXP's `createRemoveComponentAction` can. The companion gains a small file mailbox and `localFileSystem: fullAccess`.
+- `open_project` also activates a project that is already open, and fails with the list of open projects when Premiere will not switch. `save_project` takes `projectPath`.
+- `start_export_job` and `get_export_job_status` render with `exportAsMediaDirect` without holding the call open.
+
 ## [1.3.2] - 2026-12-29
 
 - Installing clears files that are not part of the panel from its folder. Leftovers from the archived `premiere-pro-mcp` package, which used the same folder, could invalidate the panel signature.

@@ -25,12 +25,26 @@ export interface EnsureHostResult {
   tool?: string;
 }
 
+/** The CEP panel heartbeat: what Premiere's scripting slot is doing right now. */
+export interface BridgeActivity {
+  t: number;
+  started: boolean;
+  scriptOkAt: number | null;
+  /** When the evalScript now in flight started, or null when the slot is free. */
+  evalStartedAt: number | null;
+  /** 'ping' is the panel's own app.version probe; 'command' is a tool call. */
+  evalKind: 'ping' | 'command' | null;
+  evalCommandId: string | null;
+}
+
 export interface PremiereProTransport {
+  getBridgeActivity?(): Promise<BridgeActivity | null>;
+  executeUxp?(action: string, args: Record<string, unknown>, timeoutMs?: number): Promise<any>;
   executeScript(script: string, timeoutMs?: number, callerAuthored?: boolean): Promise<any>;
   ensureHost?(options?: EnsureHostOptions): Promise<EnsureHostResult>;
   createProject(name: string, location: string): Promise<PremiereProProject>;
   openProject(path: string): Promise<PremiereProProject>;
-  saveProject(): Promise<void>;
+  saveProject(projectPath?: string): Promise<any>;
   importMedia(filePath: string, binName?: string): Promise<PremiereProProjectItem>;
   createSequence(name: string, presetPath: string): Promise<PremiereProSequence>;
   addToTimeline(sequenceId: string, projectItemId: string, trackIndex: number, time: number, linkAudio?: boolean, sourceInPoint?: number, sourceOutPoint?: number, insertMode?: string): Promise<PremiereProClip>;

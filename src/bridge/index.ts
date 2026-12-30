@@ -12,7 +12,8 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'fs';
 import { extname, join, posix as pathPosix, win32 as pathWin32 } from 'path';
 import { validateFilePath } from '../utils/security.js';
-import type { EnsureHostOptions, EnsureHostResult, PremiereProTransport } from './types.js';
+import { isDialogWindow, listPremiereWindows } from '../utils/premiere-ui.js';
+import type { BridgeActivity, EnsureHostOptions, EnsureHostResult, PremiereProTransport } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -25,6 +26,15 @@ export const BRIDGE_PANEL_NOT_RUNNING =
 export const BRIDGE_NOT_STARTED =
   'MCP Bridge panel is open but the bridge is not started. Click Start Bridge, wait until it says Connected, then retry once.';
 export const PREMIERE_LAUNCH_WAIT_MS = 45000;
+/**
+ * The panel pings with app.version, which answers in milliseconds. A ping still
+ * pending this long means Premiere is not running scripts at all, and the
+ * usual cause is a modal dialog: nothing reaches ExtendScript until it closes.
+ */
+export const HOST_UNRESPONSIVE_MS = 8000;
+
+/** How long to wait for a heartbeat newer than a withdrawal (the panel writes one every 250 ms). */
+const WITHDRAW_CONFIRM_MS = 2000;
 
 /**
  * Join Premiere install/launch paths using `process.platform`, not the OS
@@ -1198,7 +1208,7 @@ export class PremiereProBridge implements PremiereProTransport {
       // Wait for response (in a real implementation, this would be handled by the UXP plugin).
       // Batch operations pass a larger timeout because a single round-trip does the work of
       // dozens of individual calls inside one ExtendScript pass.
-      return await this.waitForResponse(responseFile, timeoutMs);
+      return await this.waitForResponse(responseFile, timeoutMs, commandId);
     } catch (error) {
       this.logger.error(`Failed to execute script: ${error}`);
       throw error;
@@ -1216,22 +1226,147 @@ export class PremiereProBridge implements PremiereProTransport {
     }
   }
 
-  private async readHeartbeat(): Promise<{ t: number; started: boolean; scriptOkAt: number | null } | null> {
+  private async readHeartbeat(): Promise<BridgeActivity | null> {
     try {
-      const raw = await fs.readFile(join(this.tempDir, BRIDGE_HEARTBEAT_FILE), 'utf8');
-      const parsed = JSON.parse(raw) as { t?: unknown; started?: unknown; scriptOkAt?: unknown };
+      // The panel rewrites the file in place (empty, then written), so a read can
+      // land in between: measured 53 in a million on Premiere 26.0.2. Read again then.
+      let parsed: Record<string, unknown> | null = null;
+      for (let attempt = 0; parsed === null; attempt++) {
+        const raw = await fs.readFile(join(this.tempDir, BRIDGE_HEARTBEAT_FILE), 'utf8');
+        try {
+          parsed = JSON.parse(raw) as Record<string, unknown>;
+        } catch (error) {
+          if (attempt >= 2) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      }
       if (typeof parsed?.t !== 'number' || !Number.isFinite(parsed.t)) return null;
       if (Date.now() - parsed.t > BRIDGE_HEARTBEAT_STALE_MS) return null;
-      const scriptOkAt = typeof parsed.scriptOkAt === 'number' && Number.isFinite(parsed.scriptOkAt) && parsed.scriptOkAt > 0
-        ? parsed.scriptOkAt
-        : null;
-      return { t: parsed.t, started: parsed.started === true, scriptOkAt };
+      const stamp = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+      // evalStartedAt / evalKind / evalCommandId come from panels newer than 1.3.0;
+      // older panels leave them out and every check that needs them is skipped.
+      return {
+        t: parsed.t,
+        started: parsed.started === true,
+        scriptOkAt: stamp(parsed.scriptOkAt),
+        evalStartedAt: stamp(parsed.evalStartedAt),
+        evalKind: parsed.evalKind === 'ping' || parsed.evalKind === 'command' ? parsed.evalKind : null,
+        evalCommandId: typeof parsed.evalCommandId === 'string' ? parsed.evalCommandId : null,
+      };
     } catch {
       return null;
     }
   }
 
-  private async waitForResponse(responseFile: string, timeout = 60000): Promise<any> {
+  /**
+   * Runs one allow-listed action in the UXP companion (uxp-plugin/), for what
+   * ExtendScript cannot do on Premiere 26. Same file mailbox idea as the CEP
+   * bridge, in a uxp/ subfolder so neither panel claims the other's commands.
+   * shortcut: response files are left for the OS to purge from the temp dir;
+   * the command carries expiresAt so one the server gave up on never runs late.
+   */
+  async executeUxp(action: string, args: Record<string, unknown>, timeoutMs = 20000): Promise<any> {
+    const dir = join(this.tempDir, 'uxp');
+    await fs.mkdir(dir, { recursive: true });
+    const alive = async () => {
+      try {
+        const beat = JSON.parse(await fs.readFile(join(dir, 'uxp-heartbeat.json'), 'utf8'));
+        return typeof beat?.t === 'number' && Date.now() - beat.t < BRIDGE_HEARTBEAT_STALE_MS;
+      } catch { return false; }
+    };
+    // The panel can only write its heartbeat once this folder exists: allow one poll.
+    if (!(await alive())) await new Promise((resolve) => setTimeout(resolve, BRIDGE_PANEL_ABSENT_MS));
+    if (!(await alive())) {
+      throw new Error('The UXP companion is not running. Load uxp-plugin/manifest.json (version 1.2.0 or later) with UXP Developer Tool and open its MCP Transcripts panel in Premiere, then retry. The CEP panel cannot do this on its own.');
+    }
+    const id = randomUUID();
+    const staging = join(dir, `.tmp-${id}.json`);
+    await fs.writeFile(staging, JSON.stringify({ id, action, args, expiresAt: Date.now() + timeoutMs }));
+    await fs.rename(staging, join(dir, `uxp-command-${id}.json`));
+    const responseFile = join(dir, `uxp-response-${id}.json`);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      let response: any;
+      try {
+        response = JSON.parse(await fs.readFile(responseFile, 'utf8'));
+      } catch {
+        response = undefined; // not written yet
+      }
+      if (response !== undefined) {
+        if (response?.success === false) throw new Error(String(response.error || 'UXP action failed'));
+        return response?.result;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    throw new Error(`The UXP companion did not answer within ${timeoutMs}ms. A modal dialog in Premiere blocks it too.`);
+  }
+
+  /** What the panel is doing right now, for tools that must not go through it. */
+  async getBridgeActivity(): Promise<BridgeActivity | null> {
+    return this.readHeartbeat();
+  }
+
+  /**
+   * Names the open dialog when macOS lets us see Premiere's windows. Best
+   * effort: without Accessibility permission the message just goes without it.
+   */
+  private async describeOpenDialogs(): Promise<string> {
+    const windows = await listPremiereWindows();
+    if (!windows.ok || !windows.value) return '';
+    const dialogs = windows.value.filter(isDialogWindow).map((w) => w.name || '(untitled)');
+    return dialogs.length ? ` Open dialog${dialogs.length > 1 ? 's' : ''}: ${dialogs.join(', ')}.` : '';
+  }
+
+  private async hostUnresponsiveMessage(beat: BridgeActivity, commandId?: string): Promise<string> {
+    const seconds = Math.round((Date.now() - (beat.evalStartedAt ?? Date.now())) / 1000);
+    // Withdraw before naming the dialog: that lookup takes a second or more, and if the
+    // dialog closes meanwhile the panel could start the command we are about to give up on.
+    // Renaming it back to its dot-prefixed staging name hides it from the panel at once;
+    // the finally in executeScript then clears that name as usual.
+    const withdrawnAt = Date.now();
+    if (commandId) {
+      await fs.rename(join(this.tempDir, `command-${commandId}.json`), join(this.tempDir, `.tmp-${commandId}.json`)).catch(() => {});
+    }
+    const state = commandId ? await this.withdrawnCommandState(beat, commandId, withdrawnAt) : 'unknown';
+    const dialogs = await this.describeOpenDialogs();
+    const head = `Premiere is not running scripts: it has not answered a trivial ping for ${seconds}s. ` +
+      'A modal dialog is almost certainly open in Premiere (a File > New dialog, a save or relink prompt, ' +
+      'an error message), and nothing reaches ExtendScript until it closes.' + dialogs;
+    if (state === 'not_run') {
+      return head + ' This command was withdrawn before Premiere received it, so it did not run. Close the dialog ' +
+        '(premiere_dialog with action accept or cancel, or by hand), then retry once.';
+    }
+    if (state === 'picked_up') {
+      return head + ' Premiere picked this command up just as it was withdrawn, so it is running or has run. ' +
+        'Do not retry it: close the dialog, then check whether the change is there.';
+    }
+    return head + ' The command was withdrawn, but whether Premiere picked it up first could not be confirmed. ' +
+      'Close the dialog, check whether the change is there, and only then retry.';
+  }
+
+  /**
+   * After withdrawing a command, decide from the panel's next heartbeat whether it ever
+   * started. The panel runs one evalScript at a time, so the same ping still pending in a
+   * heartbeat written after the withdrawal means it never took the command.
+   */
+  private async withdrawnCommandState(stuck: BridgeActivity, commandId: string, withdrawnAt: number):
+    Promise<'not_run' | 'picked_up' | 'unknown'> {
+    const responseFile = join(this.tempDir, `response-${commandId}.json`);
+    const deadline = withdrawnAt + WITHDRAW_CONFIRM_MS;
+    while (Date.now() < deadline) {
+      if (await fs.access(responseFile).then(() => true, () => false)) return 'picked_up';
+      const beat = await this.readHeartbeat();
+      if (beat && beat.t > withdrawnAt) {
+        if (beat.evalCommandId === commandId) return 'picked_up';
+        if (beat.evalKind === 'ping' && beat.evalStartedAt === stuck.evalStartedAt) return 'not_run';
+        return 'unknown';
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return 'unknown';
+  }
+
+  private async waitForResponse(responseFile: string, timeout = 60000, commandId?: string): Promise<any> {
     const startTime = Date.now();
     // A response that exists but will not parse is a different failure from one that has
     // not arrived, and reporting it as the latter sends the reader to check whether
@@ -1275,6 +1410,13 @@ export class PremiereProBridge implements PremiereProTransport {
         if (!beat.started) {
           throw new Error(BRIDGE_NOT_STARTED);
         }
+        // While the panel's ping is stuck it will not pick up this command, so
+        // giving up here means the command never runs: the finally in
+        // executeScript removes it before Premiere can see it.
+        if (beat.evalKind === 'ping' && beat.evalStartedAt != null &&
+            Date.now() - beat.evalStartedAt >= HOST_UNRESPONSIVE_MS) {
+          throw new Error(await this.hostUnresponsiveMessage(beat, commandId));
+        }
       }
 
       await new Promise(resolve => setTimeout(resolve, 150));
@@ -1288,11 +1430,23 @@ export class PremiereProBridge implements PremiereProTransport {
       );
     }
 
-    throw new Error(await this.timeoutMessage());
+    throw new Error(await this.timeoutMessage(commandId));
   }
 
-  private async timeoutMessage(): Promise<string> {
+  private async timeoutMessage(commandId?: string): Promise<string> {
     const beat = await this.readHeartbeat();
+    if (beat?.started && beat.evalKind === 'command' && beat.evalStartedAt != null) {
+      const busySec = Math.round((Date.now() - beat.evalStartedAt) / 1000);
+      const dialogs = await this.describeOpenDialogs();
+      if (commandId && beat.evalCommandId === commandId) {
+        return `Bridge response timeout. Premiere has been running this command for ${busySec}s and is still on it; ` +
+          'it may yet finish, so do not repeat it blindly. If a dialog opened in Premiere it blocks the script until it ' +
+          'is closed (premiere_dialog).' + dialogs;
+      }
+      return `Bridge response timeout. Premiere spent the whole wait on another command (${busySec}s so far), ` +
+        'possibly from another MCP session sharing this Premiere. This command was withdrawn before it ran. ' +
+        'Retry when that one finishes.' + dialogs;
+    }
     const base = 'Bridge response timeout. Ensure Premiere Pro is open, MCP Bridge (CEP or UXP) panel is open, ' +
       'Temp Directory is set to ' + this.tempDir + ', and Start Bridge is clicked. Do not retry until the panel says Connected.';
     if (!beat?.started || beat.scriptOkAt == null) return base;
@@ -1369,42 +1523,99 @@ export class PremiereProBridge implements PremiereProTransport {
         });
       }
 
-      var openResult = app.openDocument(projectPath);
-      var project = app.project;
-      var actualPath = project && project.path ? String(project.path) : "";
+      function isActive() {
+        return !!(app.project && __samePath(String(app.project.path || ""), projectPath));
+      }
+      function openProjects() {
+        var list = [];
+        for (var i = 0; i < app.projects.numProjects; i++) {
+          var p = app.projects[i];
+          list.push({ name: String(p.name), path: String(p.path), active: !!(app.project && __samePath(String(p.path), String(app.project.path))) });
+        }
+        return list;
+      }
+      function findOpen() {
+        for (var i = 0; i < app.projects.numProjects; i++) {
+          if (__samePath(String(app.projects[i].path), projectPath)) return app.projects[i];
+        }
+        return null;
+      }
 
-      if (!project || !__samePath(actualPath, projectPath)) {
+      var attempts = [];
+      var alreadyOpen = !!findOpen();
+      if (!isActive()) {
+        attempts.push({ method: "app.openDocument", result: String(app.openDocument(projectPath)) });
+      }
+      var target = findOpen();
+      if (!isActive() && target) {
+        // openDocument on a project that is already open sometimes does nothing.
+        // Opening one of its sequences brings that project's timeline forward;
+        // the readback below decides whether that made it the active project.
+        try {
+          var seq = target.activeSequence || (target.sequences.numSequences > 0 ? target.sequences[0] : null);
+          if (seq) {
+            target.openSequence(seq.sequenceID);
+            try { $.sleep(300); } catch (eSleep) {}
+            attempts.push({ method: "openSequence", sequence: String(seq.name) });
+          }
+        } catch (eSeq) {
+          attempts.push({ method: "openSequence", error: eSeq.toString() });
+        }
+      }
+
+      if (!isActive()) {
         return JSON.stringify({
           success: false,
-          error: "Premiere Pro did not activate the requested project",
+          error: alreadyOpen || target
+            ? "Premiere Pro did not activate the requested project. It is open, but tools would still edit " + (app.project ? app.project.name : "another project") + ". Click that project's Project panel or timeline in Premiere, then retry. save_project takes projectPath and works without activating."
+            : "Premiere Pro did not activate the requested project: it did not open",
           projectPath: projectPath,
-          actualPath: actualPath,
-          openResult: openResult
+          actualPath: app.project && app.project.path ? String(app.project.path) : "",
+          openProjects: openProjects(),
+          attempts: attempts
         });
       }
 
+      var project = app.project;
       return JSON.stringify({
         success: true,
         id: project.documentID,
         name: project.name,
         path: project.path,
         isOpen: true,
+        wasAlreadyActive: attempts.length === 0,
+        attempts: attempts,
+        openProjects: openProjects(),
         sequences: [],
         projectItems: []
       });
     `;
-    
+
     return await this.executeScript(script);
   }
 
-  async saveProject(): Promise<void> {
+  /** Saves the active project, or the open project at projectPath without activating it. */
+  async saveProject(projectPath?: string): Promise<any> {
     const script = `
-      // Save current project
-      app.project.save();
-      return JSON.stringify({ success: true });
+      var wanted = ${JSON.stringify(projectPath ?? null)};
+      var target = app.project;
+      if (wanted !== null) {
+        target = null;
+        var open = [];
+        for (var i = 0; i < app.projects.numProjects; i++) {
+          open.push(String(app.projects[i].path));
+          if (__samePath(String(app.projects[i].path), wanted)) target = app.projects[i];
+        }
+        if (!target) return JSON.stringify({ success: false, error: "That project is not open in Premiere", projectPath: wanted, openProjects: open });
+      }
+      if (!target) return JSON.stringify({ success: false, error: "No project is open" });
+      var result = target.save();
+      return JSON.stringify({ success: true, path: String(target.path), name: String(target.name), saveResult: String(result) });
     `;
-    
-    await this.executeScript(script);
+
+    const result = await this.executeScript(script);
+    if (result && result.success === false) throw new Error(result.error + (result.openProjects ? '. Open: ' + result.openProjects.join(', ') : ''));
+    return result;
   }
 
   async importMedia(filePath: string, binName?: string): Promise<PremiereProProjectItem> {
