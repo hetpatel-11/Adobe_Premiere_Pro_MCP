@@ -1228,8 +1228,18 @@ export class PremiereProBridge implements PremiereProTransport {
 
   private async readHeartbeat(): Promise<BridgeActivity | null> {
     try {
-      const raw = await fs.readFile(join(this.tempDir, BRIDGE_HEARTBEAT_FILE), 'utf8');
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      // The panel rewrites the file in place (empty, then written), so a read can
+      // land in between: measured 53 in a million on Premiere 26.0.2. Read again then.
+      let parsed: Record<string, unknown> | null = null;
+      for (let attempt = 0; parsed === null; attempt++) {
+        const raw = await fs.readFile(join(this.tempDir, BRIDGE_HEARTBEAT_FILE), 'utf8');
+        try {
+          parsed = JSON.parse(raw) as Record<string, unknown>;
+        } catch (error) {
+          if (attempt >= 2) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      }
       if (typeof parsed?.t !== 'number' || !Number.isFinite(parsed.t)) return null;
       if (Date.now() - parsed.t > BRIDGE_HEARTBEAT_STALE_MS) return null;
       const stamp = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
