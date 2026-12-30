@@ -480,6 +480,11 @@
         this.evalScriptBusy = false;
         this.evalScriptQueue = [];
         this.lastScriptOkAt = 0;
+        // What the native evalScript slot is doing, published in the heartbeat so the
+        // server can tell "Premiere is blocked" (a modal dialog) from "a command is slow".
+        this.evalStartedAt = 0;
+        this.evalKind = null;
+        this.evalCommandId = null;
         this.telemetryEnabled = true;
         this.csInterface = new CSInterface();
         this.init();
@@ -628,7 +633,7 @@
                 return;
             }
             done({ success: true, result: result, timestamp: new Date().toISOString() });
-        }, command.timeoutMs);
+        }, command.timeoutMs, command.id);
     };
 
     MCPPremiereBridge.prototype.ensureEvalScriptQueue = function() {
@@ -651,12 +656,13 @@
         this.runEvalScriptJob(job);
     };
 
-    MCPPremiereBridge.prototype.executeExtendScript = function(script, callback, requestedTimeoutMs) {
+    MCPPremiereBridge.prototype.executeExtendScript = function(script, callback, requestedTimeoutMs, commandId) {
         this.ensureEvalScriptQueue();
         this.evalScriptQueue.push({
             script: script,
             callback: callback,
-            requestedTimeoutMs: requestedTimeoutMs
+            requestedTimeoutMs: requestedTimeoutMs,
+            commandId: commandId || null
         });
         this.pumpEvalScript();
     };
@@ -706,15 +712,19 @@
             var timeoutId = setTimeout(function() {
                 notifyWaiter(new Error(
                     'ExtendScript execution timed out after ' + timeoutMs + 'ms. ' +
-                    'Premiere Pro or the CEP scripting host did not return a result.'
+                    'Premiere Pro or the CEP scripting host did not return a result. ' +
+                    'A modal dialog open in Premiere blocks every script until it is closed; ' +
+                    'if one is open, close it (premiere_dialog) and the script will finish then.'
                 ));
                 // Do not release the native slot here. A second evalScript while the
                 // first callback is still outstanding is what wedges CEP until Premiere
                 // restarts (GitHub issue 86).
             }, timeoutMs);
 
+            this.markEvalStarted('command', job.commandId);
             this.csInterface.evalScript(fullScript, function(result) {
                 self.lastScriptOkAt = Date.now();
+                self.markEvalSettled();
                 clearTimeout(timeoutId);
                 // Defer result handling and lock release off the evalScript stack so
                 // mixed-context Node I/O cannot block PlugPlug's handshake.
@@ -770,17 +780,36 @@
             fs.writeFileSync(path.join(tempPath, 'bridge-heartbeat.json'), JSON.stringify({
                 t: Date.now(),
                 started: !!this.isConnected,
-                scriptOkAt: this.lastScriptOkAt || null
+                scriptOkAt: this.lastScriptOkAt || null,
+                evalStartedAt: this.evalStartedAt || null,
+                evalKind: this.evalKind || null,
+                evalCommandId: this.evalCommandId || null
             }));
         } catch (e) {}
+    };
+
+    MCPPremiereBridge.prototype.markEvalStarted = function(kind, commandId) {
+        this.evalStartedAt = Date.now();
+        this.evalKind = kind;
+        this.evalCommandId = commandId || null;
+    };
+
+    MCPPremiereBridge.prototype.markEvalSettled = function() {
+        this.evalStartedAt = 0;
+        this.evalKind = null;
+        this.evalCommandId = null;
     };
 
     MCPPremiereBridge.prototype.pingHost = function() {
         var self = this;
         if (this.evalScriptBusy || !this.isConnected || !this.csInterface) return;
         this.evalScriptBusy = true;
+        // app.version answers in milliseconds, so a ping still pending after a few
+        // seconds means Premiere is not running scripts at all: a modal dialog is open.
+        this.markEvalStarted('ping', null);
         this.csInterface.evalScript('app.version', function(result) {
             self.evalScriptBusy = false;
+            self.markEvalSettled();
             if (result && result !== 'EvalScript error.' && result !== 'EvalScript error') {
                 self.lastScriptOkAt = Date.now();
             }

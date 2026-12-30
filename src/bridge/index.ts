@@ -12,7 +12,8 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'fs';
 import { extname, join, posix as pathPosix, win32 as pathWin32 } from 'path';
 import { validateFilePath } from '../utils/security.js';
-import type { EnsureHostOptions, EnsureHostResult, PremiereProTransport } from './types.js';
+import { isDialogWindow, listPremiereWindows } from '../utils/premiere-ui.js';
+import type { BridgeActivity, EnsureHostOptions, EnsureHostResult, PremiereProTransport } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -25,6 +26,12 @@ export const BRIDGE_PANEL_NOT_RUNNING =
 export const BRIDGE_NOT_STARTED =
   'MCP Bridge panel is open but the bridge is not started. Click Start Bridge, wait until it says Connected, then retry once.';
 export const PREMIERE_LAUNCH_WAIT_MS = 45000;
+/**
+ * The panel pings with app.version, which answers in milliseconds. A ping still
+ * pending this long means Premiere is not running scripts at all, and the
+ * usual cause is a modal dialog: nothing reaches ExtendScript until it closes.
+ */
+export const HOST_UNRESPONSIVE_MS = 8000;
 
 /**
  * Join Premiere install/launch paths using `process.platform`, not the OS
@@ -1198,7 +1205,7 @@ export class PremiereProBridge implements PremiereProTransport {
       // Wait for response (in a real implementation, this would be handled by the UXP plugin).
       // Batch operations pass a larger timeout because a single round-trip does the work of
       // dozens of individual calls inside one ExtendScript pass.
-      return await this.waitForResponse(responseFile, timeoutMs);
+      return await this.waitForResponse(responseFile, timeoutMs, commandId);
     } catch (error) {
       this.logger.error(`Failed to execute script: ${error}`);
       throw error;
@@ -1216,22 +1223,54 @@ export class PremiereProBridge implements PremiereProTransport {
     }
   }
 
-  private async readHeartbeat(): Promise<{ t: number; started: boolean; scriptOkAt: number | null } | null> {
+  private async readHeartbeat(): Promise<BridgeActivity | null> {
     try {
       const raw = await fs.readFile(join(this.tempDir, BRIDGE_HEARTBEAT_FILE), 'utf8');
-      const parsed = JSON.parse(raw) as { t?: unknown; started?: unknown; scriptOkAt?: unknown };
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
       if (typeof parsed?.t !== 'number' || !Number.isFinite(parsed.t)) return null;
       if (Date.now() - parsed.t > BRIDGE_HEARTBEAT_STALE_MS) return null;
-      const scriptOkAt = typeof parsed.scriptOkAt === 'number' && Number.isFinite(parsed.scriptOkAt) && parsed.scriptOkAt > 0
-        ? parsed.scriptOkAt
-        : null;
-      return { t: parsed.t, started: parsed.started === true, scriptOkAt };
+      const stamp = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+      // evalStartedAt / evalKind / evalCommandId come from panels newer than 1.3.0;
+      // older panels leave them out and every check that needs them is skipped.
+      return {
+        t: parsed.t,
+        started: parsed.started === true,
+        scriptOkAt: stamp(parsed.scriptOkAt),
+        evalStartedAt: stamp(parsed.evalStartedAt),
+        evalKind: parsed.evalKind === 'ping' || parsed.evalKind === 'command' ? parsed.evalKind : null,
+        evalCommandId: typeof parsed.evalCommandId === 'string' ? parsed.evalCommandId : null,
+      };
     } catch {
       return null;
     }
   }
 
-  private async waitForResponse(responseFile: string, timeout = 60000): Promise<any> {
+  /** What the panel is doing right now, for tools that must not go through it. */
+  async getBridgeActivity(): Promise<BridgeActivity | null> {
+    return this.readHeartbeat();
+  }
+
+  /**
+   * Names the open dialog when macOS lets us see Premiere's windows. Best
+   * effort: without Accessibility permission the message just goes without it.
+   */
+  private async describeOpenDialogs(): Promise<string> {
+    const windows = await listPremiereWindows();
+    if (!windows.ok || !windows.value) return '';
+    const dialogs = windows.value.filter(isDialogWindow).map((w) => w.name || '(untitled)');
+    return dialogs.length ? ` Open dialog${dialogs.length > 1 ? 's' : ''}: ${dialogs.join(', ')}.` : '';
+  }
+
+  private async hostUnresponsiveMessage(beat: BridgeActivity): Promise<string> {
+    const seconds = Math.round((Date.now() - (beat.evalStartedAt ?? Date.now())) / 1000);
+    return `Premiere is not running scripts: it has not answered a trivial ping for ${seconds}s. ` +
+      'A modal dialog is almost certainly open in Premiere (a File > New dialog, a save or relink prompt, ' +
+      'an error message), and nothing reaches ExtendScript until it closes.' + await this.describeOpenDialogs() +
+      ' This command was withdrawn before Premiere received it, so it did not run. Close the dialog ' +
+      '(premiere_dialog with action accept or cancel, or by hand), then retry once.';
+  }
+
+  private async waitForResponse(responseFile: string, timeout = 60000, commandId?: string): Promise<any> {
     const startTime = Date.now();
     // A response that exists but will not parse is a different failure from one that has
     // not arrived, and reporting it as the latter sends the reader to check whether
@@ -1275,6 +1314,13 @@ export class PremiereProBridge implements PremiereProTransport {
         if (!beat.started) {
           throw new Error(BRIDGE_NOT_STARTED);
         }
+        // While the panel's ping is stuck it will not pick up this command, so
+        // giving up here means the command never runs: the finally in
+        // executeScript removes it before Premiere can see it.
+        if (beat.evalKind === 'ping' && beat.evalStartedAt != null &&
+            Date.now() - beat.evalStartedAt >= HOST_UNRESPONSIVE_MS) {
+          throw new Error(await this.hostUnresponsiveMessage(beat));
+        }
       }
 
       await new Promise(resolve => setTimeout(resolve, 150));
@@ -1288,11 +1334,23 @@ export class PremiereProBridge implements PremiereProTransport {
       );
     }
 
-    throw new Error(await this.timeoutMessage());
+    throw new Error(await this.timeoutMessage(commandId));
   }
 
-  private async timeoutMessage(): Promise<string> {
+  private async timeoutMessage(commandId?: string): Promise<string> {
     const beat = await this.readHeartbeat();
+    if (beat?.started && beat.evalKind === 'command' && beat.evalStartedAt != null) {
+      const busySec = Math.round((Date.now() - beat.evalStartedAt) / 1000);
+      const dialogs = await this.describeOpenDialogs();
+      if (commandId && beat.evalCommandId === commandId) {
+        return `Bridge response timeout. Premiere has been running this command for ${busySec}s and is still on it; ` +
+          'it may yet finish, so do not repeat it blindly. If a dialog opened in Premiere it blocks the script until it ' +
+          'is closed (premiere_dialog).' + dialogs;
+      }
+      return `Bridge response timeout. Premiere spent the whole wait on another command (${busySec}s so far), ` +
+        'possibly from another MCP session sharing this Premiere. This command was withdrawn before it ran. ' +
+        'Retry when that one finishes.' + dialogs;
+    }
     const base = 'Bridge response timeout. Ensure Premiere Pro is open, MCP Bridge (CEP or UXP) panel is open, ' +
       'Temp Directory is set to ' + this.tempDir + ', and Start Bridge is clicked. Do not retry until the panel says Connected.';
     if (!beat?.started || beat.scriptOkAt == null) return base;
