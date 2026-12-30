@@ -127,7 +127,7 @@ describe("handleRequest", () => {
     const body = (await response.json()) as typeof STATUS
     expect(body.cli).toBe("premiere-pro-mcp")
     expect(body.package).toBe("adobe-premiere-pro-mcp")
-    expect(body.tools).toBe(283)
+    expect(body.tools).toBe(284)
   })
 
   it("publishes MCP manifests", async () => {

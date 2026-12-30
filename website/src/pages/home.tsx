@@ -22,10 +22,11 @@ import { ShaderFrame } from "@/components/shader-frame"
 import { SiteShell } from "@/components/site-shell"
 import { useLiveStars } from "@/hooks/use-live-stars"
 import { AGENT_PROMPT, NPM, REPO } from "@/lib/snippets"
+import { version } from "../../../package.json"
 
 const STATIC_STATS = [
-  ["1.2.11", "npm latest"],
-  ["283", "Tools"],
+  [version, "npm latest"],
+  ["284", "Tools"],
 ] as const
 
 const CAPABILITIES = [
@@ -71,7 +72,7 @@ export function HomePage() {
           <Badge variant="secondary">Original open-source project</Badge>
           <Badge variant="outline">MIT</Badge>
           <Badge variant="outline">CEP production</Badge>
-          <Badge variant="outline">283 tools</Badge>
+          <Badge variant="outline">284 tools</Badge>
         </div>
 
         <h1 className="mt-6 max-w-3xl text-5xl font-semibold tracking-tight text-balance drop-shadow-[0_8px_40px_oklch(0.2_0.04_180)] sm:text-7xl">
@@ -81,7 +82,7 @@ export function HomePage() {
           </span>
         </h1>
         <p className="mt-5 max-w-2xl text-lg text-muted-foreground text-pretty">
-          The original local MCP server for Adobe Premiere Pro. 283 tools talk
+          The original local MCP server for Adobe Premiere Pro. 284 tools talk
           to Premiere through a CEP file bridge on the same machine. Claude,
           Cursor, Codex, and Claude Code stay local. Footage never leaves disk.
         </p>
@@ -197,7 +198,7 @@ export function HomePage() {
 
         <section className="mt-16">
           <h2 className="text-2xl font-semibold tracking-tight">
-            What the 283 tools cover
+            What the 284 tools cover
           </h2>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             {CAPABILITIES.map(([title, body]) => (

@@ -57,6 +57,34 @@ describe('CEP panel installer', () => {
     expect(existsSync(join(outside, 'keep.txt'))).toBe(true);
   });
 
+  it('replaces a linked folder that shares a shipped name without writing into it', () => {
+    const outside = join(root, 'outside');
+    write(outside, { 'manifest.xml': 'theirs' });
+    mkdirSync(target, { recursive: true });
+    symlinkSync(outside, join(target, 'CSXS'), process.platform === 'win32' ? 'junction' : 'dir');
+    install();
+    expect(lstatSync(join(target, 'CSXS')).isSymbolicLink()).toBe(false);
+    expect(readFileSync(join(target, 'CSXS', 'manifest.xml'), 'utf8')).toBe('ours');
+    expect(readFileSync(join(outside, 'manifest.xml'), 'utf8')).toBe('theirs');
+  });
+
+  // Windows needs extra rights to create file links.
+  (process.platform === 'win32' ? it.skip : it)('replaces a linked file without writing into it', () => {
+    write(root, { 'outside.html': 'theirs' });
+    mkdirSync(target, { recursive: true });
+    symlinkSync(join(root, 'outside.html'), join(target, 'index.html'));
+    install();
+    expect(lstatSync(join(target, 'index.html')).isFile()).toBe(true);
+    expect(readFileSync(join(root, 'outside.html'), 'utf8')).toBe('theirs');
+  });
+
+  it('replaces entries whose type changed', () => {
+    write(target, { 'index.html/old.txt': 'x', CSXS: 'x' });
+    install();
+    expect(readFileSync(join(target, 'index.html'), 'utf8')).toBe('ours');
+    expect(readFileSync(join(target, 'CSXS', 'manifest.xml'), 'utf8')).toBe('ours');
+  });
+
   it('keeps a developer link to this panel', () => {
     mkdirSync(join(root, 'extensions'));
     link(source);

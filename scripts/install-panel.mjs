@@ -8,11 +8,12 @@ import { fileURLToPath } from 'node:url';
 function removeStale(source, target) {
   for (const entry of readdirSync(target, { withFileTypes: true })) {
     const installed = join(target, entry.name);
-    const shipped = join(source, entry.name);
-    if (existsSync(shipped) && entry.isDirectory() && lstatSync(shipped).isDirectory()) {
-      removeStale(shipped, installed);
-    } else if (!existsSync(shipped) || !entry.isFile()) {
-      // rmSync removes a link itself and never follows it.
+    const shipped = lstatSync(join(source, entry.name), { throwIfNoEntry: false });
+    if (entry.isDirectory() && shipped?.isDirectory()) {
+      removeStale(join(source, entry.name), installed);
+    } else if (!entry.isFile() || !shipped?.isFile()) {
+      // Also covers links and file/folder mismatches, which would break the copy
+      // or send it to wherever the link points. rmSync never follows a link.
       rmSync(installed, { recursive: true, force: true });
     }
   }
@@ -28,9 +29,9 @@ export function installPanel(source, target) {
     unlinkSync(target);
   }
   mkdirSync(target, { recursive: true });
-  // Overwrite in place so a running panel keeps its folder.
-  cpSync(source, target, { recursive: true, force: true });
+  // Clear first, then overwrite in place so a running panel keeps its folder.
   removeStale(source, target);
+  cpSync(source, target, { recursive: true, force: true });
 }
 
 // Real paths: npm often runs this through a linked directory, and import.meta.url
