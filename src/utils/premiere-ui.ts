@@ -129,8 +129,10 @@ export async function pressInPremiere(key: 'return' | 'escape'): Promise<UiResul
  * The last entry matches by prefix so "Adjustment Layer..." and "Adjustment
  * Layer…" both work. English menus only.
  *
- * Sent with "ignoring application responses": an item that opens a modal
- * dialog does not return until the dialog closes, which would hang this call.
+ * A plain click: Premiere 26 drops it when sent under "ignoring application
+ * responses" (the item reports clicked, no dialog opens), and on 26.0.2 the
+ * click returns at once even when it opens a modal dialog. The 5 s cap keeps a
+ * build that does wait for the dialog from hanging; that timeout (-1712) means sent.
  */
 export async function clickPremiereMenu(path: string[]): Promise<UiResult<string>> {
   if (path.length < 2) return { ok: false, error: 'A menu path needs a menu and an item.' };
@@ -147,10 +149,14 @@ export async function clickPremiereMenu(path: string[]): Promise<UiResult<string
       set target to ${item}
       if not (enabled of target) then error "MENU_DISABLED"
       set itemName to name of target
+      try
+        with timeout of 5 seconds
+          click target
+        end timeout
+      on error errMsg number errNum
+        if errNum is not -1712 then error errMsg number errNum
+      end try
     end tell
-    ignoring application responses
-      tell application "System Events" to click target
-    end ignoring
     return itemName`);
   if (!result.ok && /MENU_DISABLED/.test(result.error ?? '')) {
     return { ok: false, error: `Premiere's menu item ${path.join(' > ')} is disabled right now. Click into the Project panel of the right project, then retry.` };
