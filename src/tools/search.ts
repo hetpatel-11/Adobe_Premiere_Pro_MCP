@@ -131,6 +131,8 @@ const TOOL_ALIASES: Record<string, string> = {
   verify_premiere_connection: 'bridge panel connected launch premiere',
   premiere_dialog: 'modal popup window blocked stuck ok cancel press return escape',
   create_adjustment_layer: 'new adjustment layer file menu grade color correct',
+  start_export_job: 'render export background async long direct no ame',
+  get_export_job_status: 'render progress done export job',
 };
 
 function tokenize(text: string): string[] {

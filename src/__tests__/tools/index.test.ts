@@ -91,7 +91,7 @@ describe('PremiereProTools', () => {
       expect(toolNames).toContain('get_tool_schema');
       expect(toolNames).toContain('invoke_tool');
       expect(toolNames).not.toContain('import_ae_comps');
-      expect(availableTools).toHaveLength(286);
+      expect(availableTools).toHaveLength(288);
       expect(unimplementedExpandedToolNames).toEqual([]);
       for (const name of expandedToolNames) {
         expect(toolNames).toContain(name);
@@ -595,7 +595,7 @@ describe('PremiereProTools', () => {
 
         expect(result.success).toBe(true);
         expect(result.catalog).toEqual({
-          tools: 286,
+          tools: 288,
           advertised: 5,
           toolset: 'search',
           search: 'search_tools',

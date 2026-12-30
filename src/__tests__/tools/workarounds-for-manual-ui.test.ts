@@ -4,8 +4,12 @@
  * active, exports longer than one call may block, and seeing a modal dialog.
  * None of these tests reaches Premiere or System Events.
  */
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { appleScriptString, isDialogWindow, parseWindowList } from '../../utils/premiere-ui.js';
 import { createAdjustmentLayer, newItemIds } from '../../tools/domains/dialogs.js';
+import { exportTools, getExportJobStatus } from '../../tools/domains/export.js';
 import { projectTools } from '../../tools/domains/project.js';
 
 const ctxWith = (bridge: Record<string, unknown>) => ({ bridge, logger: console, listTools: () => [], listAdvertisedTools: () => [] }) as any;
@@ -38,6 +42,48 @@ describe('create_adjustment_layer', () => {
     const result = await createAdjustmentLayer(ctxWith({ executeScript }), { expectedProjectPath: '/p/Reel.prproj' });
     expect(result).toMatchObject({ success: false, activeProjectPath: '/p/Other.prproj' });
     expect(executeScript).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('start_export_job', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-export-job-'));
+  const preset = join(dir, 'vertical.epr');
+  writeFileSync(preset, '<preset/>');
+
+  it('returns a jobId before the render finishes, then reports done', async () => {
+    let finish: (value: unknown) => void = () => {};
+    const executeScript = jest.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const output = join(dir, 'reel.mp4');
+
+    const started: any = await tool(exportTools, 'start_export_job').run(ctxWith({ executeScript }), {
+      sequenceId: 'seq-1', outputPath: output, presetPath: preset,
+    });
+    expect(started).toMatchObject({ success: true, status: 'running' });
+    expect(executeScript.mock.calls[0]).toEqual([expect.stringContaining('exportAsMediaDirect'), 1800000]);
+    expect(await getExportJobStatus(started.jobId)).toMatchObject({ status: 'running' });
+
+    writeFileSync(output, 'video');
+    finish({ success: true, elapsedMs: 25000, bytes: 5 });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(await getExportJobStatus(started.jobId)).toMatchObject({ status: 'done', outputBytes: 5 });
+  });
+
+  it('records a failed render', async () => {
+    const executeScript = jest.fn(async () => { throw new Error('Premiere is not running scripts'); });
+    const started: any = await tool(exportTools, 'start_export_job').run(ctxWith({ executeScript }), {
+      sequenceId: 'seq-1', outputPath: join(dir, 'other.mp4'), presetPath: preset,
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(await getExportJobStatus(started.jobId)).toMatchObject({ status: 'failed', error: 'Premiere is not running scripts' });
+  });
+
+  it('renders the sourceRange as the matching work area type', async () => {
+    const executeScript = jest.fn(() => new Promise(() => {}));
+    await tool(exportTools, 'start_export_job').run(ctxWith({ executeScript }), {
+      sequenceId: 'seq-1', outputPath: join(dir, 'inout.mp4'), presetPath: preset, sourceRange: 'in_out',
+    });
+    expect(executeScript.mock.calls[0][0]).toMatch(/exportAsMediaDirect\([^)]*, 1\)/);
   });
 });
 

@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { constants as fsConstants, promises as fs } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { dirname, extname, isAbsolute, parse } from 'node:path';
 import type { ToolContext, ToolModule } from '../context.js';
 import { EncoderPresetEntry, getEncoderPresets } from './discovery.js';
@@ -59,6 +60,28 @@ export const exportTools: ToolModule[] = [
     description: 'Reports whether render queue monitoring is available. This currently returns guidance for Adobe Media Encoder rather than live queue telemetry.',
     inputSchema: z.object({}),
     run: (_ctx) => getRenderQueueStatus(),
+  },
+  {
+    name: 'start_export_job',
+    description: 'Renders a sequence inside Premiere (exportAsMediaDirect, no Media Encoder needed) and returns a jobId at once instead of waiting: a 70 s vertical sequence takes 20-30 s to render, longer than one tool call may block. Poll get_export_job_status. Premiere runs one script at a time, so other Premiere tools wait while a render runs; start several jobs and they render one after another.',
+    inputSchema: z.object({
+      sequenceId: z.string().describe('The ID of the sequence to export'),
+      outputPath: z.string().describe('Absolute path of the file to write'),
+      presetPath: z.string().optional().describe('Absolute path to an export preset (.epr). Required unless presetName resolves.'),
+      presetName: z.string().optional().describe('Exact user preset display name or filename stem from get_encoder_presets.'),
+      sourceRange: z.enum(['entire', 'in_out', 'work_area']).optional().describe('What to render. Defaults to entire.'),
+      allowOverwrite: z.boolean().optional().describe('Allow replacing an existing output file. Defaults to false.'),
+      timeoutSeconds: z.number().int().min(30).max(14400).optional().describe('Give up waiting after this long (default 1800). The render itself cannot be cancelled from here.'),
+    }),
+    run: (ctx, args) => startExportJob(ctx, args),
+  },
+  {
+    name: 'get_export_job_status',
+    description: 'Reports a start_export_job render: running, done or failed, with elapsed time and the output file size so far. Does not go through Premiere, so it answers while the render runs.',
+    inputSchema: z.object({
+      jobId: z.string().describe('jobId returned by start_export_job'),
+    }),
+    run: (_ctx, args) => getExportJobStatus(args.jobId),
   },
   {
     name: 'export_as_fcp_xml',
@@ -489,6 +512,108 @@ async function exportFrame(ctx: ToolContext, sequenceId: string, time: number, o
 
 async function addToRenderQueue(ctx: ToolContext, args: AddToRenderQueueArgs): Promise<any> {
   return await exportSequence(ctx, args);
+}
+
+interface ExportJob {
+  jobId: string;
+  sequenceId: string;
+  outputPath: string;
+  presetPath: string;
+  sourceRange: ExportSourceRange;
+  status: 'running' | 'done' | 'failed';
+  startedAt: number;
+  finishedAt?: number;
+  error?: string;
+  result?: unknown;
+}
+
+// shortcut: jobs live in this server process only; a restart forgets them (the
+// render still finishes). Persist to the bridge directory if that bites.
+const exportJobs = new Map<string, ExportJob>();
+
+const WORK_AREA_TYPE: Record<ExportSourceRange, number> = { entire: 0, in_out: 1, work_area: 2 };
+
+export function exportJobScript(sequenceId: string, outputPath: string, presetPath: string, sourceRange: ExportSourceRange): string {
+  return `
+      var sequence = __findSequence(${JSON.stringify(sequenceId)});
+      if (!sequence) return JSON.stringify({ success: false, error: "Sequence not found by id: " + ${JSON.stringify(sequenceId)} });
+      if (typeof sequence.exportAsMediaDirect !== "function") return JSON.stringify({ success: false, error: "Sequence.exportAsMediaDirect is not available in this Premiere build" });
+      var started = new Date().getTime();
+      var result = sequence.exportAsMediaDirect(${JSON.stringify(outputPath)}, ${JSON.stringify(presetPath)}, ${WORK_AREA_TYPE[sourceRange]});
+      var written = new File(${JSON.stringify(outputPath)});
+      return JSON.stringify({
+        success: written.exists && written.length > 0,
+        error: written.exists && written.length > 0 ? undefined : "Premiere returned without writing the output file (result: " + String(result) + ")",
+        exportResult: String(result),
+        elapsedMs: new Date().getTime() - started,
+        bytes: written.exists ? written.length : 0
+      });
+    `;
+}
+
+async function startExportJob(ctx: ToolContext, args: any): Promise<any> {
+  const sourceRange: ExportSourceRange = args.sourceRange ?? 'entire';
+  const presetResolution = await resolvePresetPath(args.presetPath, args.presetName);
+  if (!presetResolution.success) return { ...presetResolution, tool: 'start_export_job' };
+  const presetPath = presetResolution.presetPath;
+  const pathErrors = await validateExportPaths(args.outputPath, presetPath, args.allowOverwrite ?? false);
+  if (pathErrors.length > 0) {
+    return { success: false, tool: 'start_export_job', error: pathErrors.map((e) => e.message).join(' '), errors: pathErrors };
+  }
+
+  const job: ExportJob = {
+    jobId: randomUUID(),
+    sequenceId: args.sequenceId,
+    outputPath: args.outputPath,
+    presetPath,
+    sourceRange,
+    status: 'running',
+    startedAt: Date.now(),
+  };
+  exportJobs.set(job.jobId, job);
+  const timeoutMs = (args.timeoutSeconds ?? 1800) * 1000;
+  // Not awaited on purpose: the caller gets the jobId now and polls.
+  ctx.bridge.executeScript(exportJobScript(job.sequenceId, job.outputPath, presetPath, sourceRange), timeoutMs)
+    .then((result: any) => {
+      job.result = result;
+      job.status = result?.success ? 'done' : 'failed';
+      if (!result?.success) job.error = result?.error || 'Export failed';
+    })
+    .catch((error: unknown) => {
+      job.status = 'failed';
+      job.error = error instanceof Error ? error.message : String(error);
+    })
+    .finally(() => { job.finishedAt = Date.now(); });
+
+  return {
+    success: true,
+    jobId: job.jobId,
+    status: job.status,
+    outputPath: job.outputPath,
+    presetPath,
+    sourceRange,
+    next: 'Poll get_export_job_status { jobId } every few seconds.',
+  };
+}
+
+export async function getExportJobStatus(jobId: string): Promise<any> {
+  const job = exportJobs.get(jobId);
+  if (!job) {
+    return { success: false, error: 'Unknown jobId. Jobs are kept only while this MCP server runs; check the output file directly.' };
+  }
+  let bytes: number | null = null;
+  try { bytes = (await fs.stat(job.outputPath)).size; } catch { bytes = null; }
+  return {
+    success: true,
+    jobId,
+    status: job.status,
+    sequenceId: job.sequenceId,
+    outputPath: job.outputPath,
+    elapsedSeconds: Math.round(((job.finishedAt ?? Date.now()) - job.startedAt) / 1000),
+    outputBytes: bytes,
+    ...(job.error ? { error: job.error } : {}),
+    ...(job.result ? { result: job.result } : {}),
+  };
 }
 
 async function getRenderQueueStatus(): Promise<any> {
