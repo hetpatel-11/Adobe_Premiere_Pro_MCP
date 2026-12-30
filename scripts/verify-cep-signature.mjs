@@ -3,7 +3,7 @@
 // This checks digests only and needs no Adobe tool; sign-cep.mjs runs Adobe's
 // full cryptographic verification when it signs.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,7 +33,9 @@ export function signatureProblems(panelDirectory) {
   return problems;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Real paths: npm often runs this through a linked directory, and import.meta.url
+// is already resolved.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const problems = signatureProblems(process.argv[2] ? resolve(process.argv[2]) : join(root, 'cep-plugin'));
   if (problems.length) {

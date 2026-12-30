@@ -62,10 +62,7 @@ done
 
 echo "Installing Premiere CEP extension..."
 mkdir -p "$CEP_EXTENSIONS_DIR"
-mkdir -p "$CEP_TARGET_DIR"
-# Copy over the live extension so a running panel is not deleted out from
-# under itself.
-cp -R "$REPO_ROOT/cep-plugin/." "$CEP_TARGET_DIR/"
+node "$SCRIPT_DIR/install-panel.mjs" "$REPO_ROOT/cep-plugin" "$CEP_TARGET_DIR"
 
 echo "Preparing bridge temp directory..."
 mkdir -p "$TEMP_DIR"
