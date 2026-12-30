@@ -33,6 +33,9 @@ export const PREMIERE_LAUNCH_WAIT_MS = 45000;
  */
 export const HOST_UNRESPONSIVE_MS = 8000;
 
+/** How long to wait for a heartbeat newer than a withdrawal (the panel writes one every 250 ms). */
+const WITHDRAW_CONFIRM_MS = 2000;
+
 /**
  * Join Premiere install/launch paths using `process.platform`, not the OS
  * Node's default `path.join` was compiled for. Tests stub `process.platform`
@@ -1304,13 +1307,53 @@ export class PremiereProBridge implements PremiereProTransport {
     return dialogs.length ? ` Open dialog${dialogs.length > 1 ? 's' : ''}: ${dialogs.join(', ')}.` : '';
   }
 
-  private async hostUnresponsiveMessage(beat: BridgeActivity): Promise<string> {
+  private async hostUnresponsiveMessage(beat: BridgeActivity, commandId?: string): Promise<string> {
     const seconds = Math.round((Date.now() - (beat.evalStartedAt ?? Date.now())) / 1000);
-    return `Premiere is not running scripts: it has not answered a trivial ping for ${seconds}s. ` +
+    // Withdraw before naming the dialog: that lookup takes a second or more, and if the
+    // dialog closes meanwhile the panel could start the command we are about to give up on.
+    // Renaming it back to its dot-prefixed staging name hides it from the panel at once;
+    // the finally in executeScript then clears that name as usual.
+    const withdrawnAt = Date.now();
+    if (commandId) {
+      await fs.rename(join(this.tempDir, `command-${commandId}.json`), join(this.tempDir, `.tmp-${commandId}.json`)).catch(() => {});
+    }
+    const state = commandId ? await this.withdrawnCommandState(beat, commandId, withdrawnAt) : 'unknown';
+    const dialogs = await this.describeOpenDialogs();
+    const head = `Premiere is not running scripts: it has not answered a trivial ping for ${seconds}s. ` +
       'A modal dialog is almost certainly open in Premiere (a File > New dialog, a save or relink prompt, ' +
-      'an error message), and nothing reaches ExtendScript until it closes.' + await this.describeOpenDialogs() +
-      ' This command was withdrawn before Premiere received it, so it did not run. Close the dialog ' +
-      '(premiere_dialog with action accept or cancel, or by hand), then retry once.';
+      'an error message), and nothing reaches ExtendScript until it closes.' + dialogs;
+    if (state === 'not_run') {
+      return head + ' This command was withdrawn before Premiere received it, so it did not run. Close the dialog ' +
+        '(premiere_dialog with action accept or cancel, or by hand), then retry once.';
+    }
+    if (state === 'picked_up') {
+      return head + ' Premiere picked this command up just as it was withdrawn, so it is running or has run. ' +
+        'Do not retry it: close the dialog, then check whether the change is there.';
+    }
+    return head + ' The command was withdrawn, but whether Premiere picked it up first could not be confirmed. ' +
+      'Close the dialog, check whether the change is there, and only then retry.';
+  }
+
+  /**
+   * After withdrawing a command, decide from the panel's next heartbeat whether it ever
+   * started. The panel runs one evalScript at a time, so the same ping still pending in a
+   * heartbeat written after the withdrawal means it never took the command.
+   */
+  private async withdrawnCommandState(stuck: BridgeActivity, commandId: string, withdrawnAt: number):
+    Promise<'not_run' | 'picked_up' | 'unknown'> {
+    const responseFile = join(this.tempDir, `response-${commandId}.json`);
+    const deadline = withdrawnAt + WITHDRAW_CONFIRM_MS;
+    while (Date.now() < deadline) {
+      if (await fs.access(responseFile).then(() => true, () => false)) return 'picked_up';
+      const beat = await this.readHeartbeat();
+      if (beat && beat.t > withdrawnAt) {
+        if (beat.evalCommandId === commandId) return 'picked_up';
+        if (beat.evalKind === 'ping' && beat.evalStartedAt === stuck.evalStartedAt) return 'not_run';
+        return 'unknown';
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return 'unknown';
   }
 
   private async waitForResponse(responseFile: string, timeout = 60000, commandId?: string): Promise<any> {
@@ -1362,7 +1405,7 @@ export class PremiereProBridge implements PremiereProTransport {
         // executeScript removes it before Premiere can see it.
         if (beat.evalKind === 'ping' && beat.evalStartedAt != null &&
             Date.now() - beat.evalStartedAt >= HOST_UNRESPONSIVE_MS) {
-          throw new Error(await this.hostUnresponsiveMessage(beat));
+          throw new Error(await this.hostUnresponsiveMessage(beat, commandId));
         }
       }
 

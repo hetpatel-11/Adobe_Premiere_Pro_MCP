@@ -539,11 +539,17 @@ export function exportJobScript(sequenceId: string, outputPath: string, presetPa
       if (!sequence) return JSON.stringify({ success: false, error: "Sequence not found by id: " + ${JSON.stringify(sequenceId)} });
       if (typeof sequence.exportAsMediaDirect !== "function") return JSON.stringify({ success: false, error: "Sequence.exportAsMediaDirect is not available in this Premiere build" });
       var started = new Date().getTime();
+      // With allowOverwrite an old file sits at the path already; only a file this render wrote counts.
+      var previous = new File(${JSON.stringify(outputPath)});
+      var previousModified = previous.exists ? previous.modified.getTime() : null;
       var result = sequence.exportAsMediaDirect(${JSON.stringify(outputPath)}, ${JSON.stringify(presetPath)}, ${WORK_AREA_TYPE[sourceRange]});
       var written = new File(${JSON.stringify(outputPath)});
+      var fresh = written.exists && written.length > 0 && (previousModified === null || written.modified.getTime() > previousModified);
       return JSON.stringify({
-        success: written.exists && written.length > 0,
-        error: written.exists && written.length > 0 ? undefined : "Premiere returned without writing the output file (result: " + String(result) + ")",
+        success: fresh,
+        error: fresh ? undefined : (written.exists && written.length > 0
+          ? "Premiere returned without replacing the file already at the output path (result: " + String(result) + ")"
+          : "Premiere returned without writing the output file (result: " + String(result) + ")"),
         exportResult: String(result),
         elapsedMs: new Date().getTime() - started,
         bytes: written.exists ? written.length : 0

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appleScriptString, isDialogWindow, parseWindowList } from '../../utils/premiere-ui.js';
 import { createAdjustmentLayer, newItemIds } from '../../tools/domains/dialogs.js';
-import { exportTools, getExportJobStatus } from '../../tools/domains/export.js';
+import { exportJobScript, exportTools, getExportJobStatus } from '../../tools/domains/export.js';
 import { effectsTools } from '../../tools/domains/effects.js';
 import { projectTools } from '../../tools/domains/project.js';
 import { PremiereProBridge } from '../../bridge/index.js';
@@ -86,6 +86,32 @@ describe('start_export_job', () => {
       sequenceId: 'seq-1', outputPath: join(dir, 'inout.mp4'), presetPath: preset, sourceRange: 'in_out',
     });
     expect(executeScript.mock.calls[0][0]).toMatch(/exportAsMediaDirect\([^)]*, 1\)/);
+  });
+});
+
+describe('export job script, run against a stand-in ExtendScript File', () => {
+  // The script as Premiere would run it: a function body using File and __findSequence.
+  const run = (disk: Record<string, { length: number; modified: number }>, exportWrites: boolean) => {
+    class File {
+      exists: boolean; length: number; modified: Date;
+      constructor(p: string) { const f = disk[p]; this.exists = !!f; this.length = f?.length ?? 0; this.modified = new Date(f?.modified ?? 0); }
+    }
+    const sequence = { exportAsMediaDirect: (p: string) => { if (exportWrites) disk[p] = { length: 99, modified: Date.now() + 5000 }; return 'No Error'; } };
+    const body = exportJobScript('seq-1', '/out/reel.mp4', '/p.epr', 'entire');
+    return JSON.parse(new Function('File', '__findSequence', body)(File, () => sequence));
+  };
+
+  it('does not count an old file left at the output path as this render', () => {
+    expect(run({ '/out/reel.mp4': { length: 1000, modified: Date.now() - 60000 } }, false)).toMatchObject({ success: false });
+  });
+
+  it('counts a file this render replaced', () => {
+    expect(run({ '/out/reel.mp4': { length: 1000, modified: Date.now() - 60000 } }, true)).toMatchObject({ success: true, bytes: 99 });
+  });
+
+  it('counts a new file', () => {
+    expect(run({}, true)).toMatchObject({ success: true });
+    expect(run({}, false)).toMatchObject({ success: false });
   });
 });
 

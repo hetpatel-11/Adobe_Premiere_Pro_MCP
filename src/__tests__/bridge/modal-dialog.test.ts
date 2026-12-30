@@ -86,4 +86,46 @@ describe('bridge with a modal dialog open in Premiere', () => {
 
     await expect(bridge.executeScript('return 1;', 1800)).rejects.toThrow(/another command[\s\S]*withdrawn/);
   });
+
+  it('withdraws the command before it spends time naming the dialog', async () => {
+    heartbeat({ evalKind: 'ping', evalStartedAt: Date.now() - HOST_UNRESPONSIVE_MS - 1000, evalCommandId: null });
+    const ui = jest.requireMock('../../utils/premiere-ui.js');
+    let withdrawnFirst: boolean | null = null;
+    ui.listPremiereWindows.mockImplementationOnce(async () => {
+      withdrawnFirst = mockFs.rename.mock.calls.some((c: unknown[]) => c[0] === commandPath);
+      return { ok: true, value: [] };
+    });
+    const bridge = await readyBridge();
+    await expect(bridge.executeScript('return 1;', 60000)).rejects.toThrow(/did not run/);
+    expect(withdrawnFirst).toBe(true);
+  });
+
+  it('does not promise the command did not run when the panel took it as it was withdrawn', async () => {
+    const stuckAt = Date.now() - HOST_UNRESPONSIVE_MS - 1000;
+    mockFs.readFile.mockImplementation(async (file) => {
+      if (String(file) !== heartbeatPath) throw new Error('ENOENT');
+      const withdrawn = mockFs.rename.mock.calls.some((c: unknown[]) => c[0] === commandPath);
+      return JSON.stringify(withdrawn
+        ? { t: Date.now() + 1, started: true, scriptOkAt: null, evalKind: 'command', evalStartedAt: Date.now(), evalCommandId: 'test-uuid-modal' }
+        : { t: Date.now(), started: true, scriptOkAt: null, evalKind: 'ping', evalStartedAt: stuckAt, evalCommandId: null });
+    });
+    const bridge = await readyBridge();
+    const error: Error = await bridge.executeScript('return 1;', 60000).catch((e) => e);
+    expect(error.message).not.toMatch(/did not run/);
+    expect(error.message).toMatch(/do not retry/i);
+  });
+
+  it('says it cannot tell when the panel moved on to something else', async () => {
+    const stuckAt = Date.now() - HOST_UNRESPONSIVE_MS - 1000;
+    mockFs.readFile.mockImplementation(async (file) => {
+      if (String(file) !== heartbeatPath) throw new Error('ENOENT');
+      const withdrawn = mockFs.rename.mock.calls.some((c: unknown[]) => c[0] === commandPath);
+      return JSON.stringify({ t: Date.now() + 1, started: true, scriptOkAt: null,
+        evalKind: withdrawn ? null : 'ping', evalStartedAt: withdrawn ? null : stuckAt, evalCommandId: null });
+    });
+    const bridge = await readyBridge();
+    const error: Error = await bridge.executeScript('return 1;', 60000).catch((e) => e);
+    expect(error.message).not.toMatch(/did not run/);
+    expect(error.message).toMatch(/could not be confirmed/);
+  });
 });

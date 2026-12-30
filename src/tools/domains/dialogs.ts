@@ -146,6 +146,11 @@ export async function createAdjustmentLayer(ctx: ToolContext, args: { expectedPr
       ' The Adjustment Layer dialog may still be open: run premiere_dialog with action inspect, then accept or cancel.');
   }
   if (!after?.success) return fail(after?.error || 'Could not read the project after creating the layer');
+  if (!samePath(after.projectPath, before.projectPath)) {
+    return fail('The active project changed while the dialog was open (another session may have switched it), so the new item cannot be told apart. Check both projects in Premiere.', {
+      projectPathBefore: before.projectPath, projectPathAfter: after.projectPath,
+    });
+  }
   const created = newItemIds(before.ids ?? [], after.ids ?? []);
   if (created.length !== 1) {
     return fail(created.length === 0
@@ -157,6 +162,7 @@ export async function createAdjustmentLayer(ctx: ToolContext, args: { expectedPr
   let name: string | null = null;
   if (args.name) {
     const renamed = await ctx.bridge.executeScript(`
+      if (!app.project || String(app.project.path) !== ${JSON.stringify(before.projectPath)}) return JSON.stringify({ success: false, error: "The active project changed before the rename; not renaming" });
       var item = __findProjectItem(${JSON.stringify(projectItemId)});
       if (!item) return JSON.stringify({ success: false, error: "New item not found" });
       item.name = ${JSON.stringify(args.name)};
