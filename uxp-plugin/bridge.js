@@ -45,7 +45,7 @@ async function run(action) {
     return `Saved ${file.name}.`;
 }
 
-const buttons = Array.from(document.querySelectorAll('button'));
+const buttons = Array.from(document.querySelectorAll('#transcribe, #txt, #json'));
 const statusLine = document.getElementById('status');
 for (const button of buttons) {
     button.addEventListener('click', async () => {
@@ -56,3 +56,50 @@ for (const button of buttons) {
         finally { buttons.forEach(item => { item.disabled = false; }); }
     });
 }
+
+
+// The server and this panel meet in a fixed folder, so nobody has to pick one.
+// This never claims CEP commands or reports a CEP heartbeat.
+const uxp = require('uxp');
+const bridgeStatus = document.getElementById('bridge-status');
+const nativeBridge = require('./roundtrip.js').createRoundtripBridge({
+    ppro: require('premierepro'),
+    host: uxp.host,
+    onStatus: message => {
+        bridgeStatus.textContent = message;
+        bridgeStatus.className = message === 'Connected' ? 'connected' : '';
+    },
+});
+
+let connecting = null;
+async function connect() {
+    const home = require('os').homedir().replace(/\\/g, '/').replace(/^\/?/, '/');
+    const url = path => 'file:' + encodeURI(home + path);
+    const files = uxp.storage.localFileSystem;
+    let folder;
+    try { folder = await files.getEntryWithUrl(url('/.premiere-mcp-bridge/uxp')); }
+    catch (_) { folder = await files.createEntryWithUrl(url('/.premiere-mcp-bridge/uxp'), { type: uxp.storage.types.folder }); }
+    await nativeBridge.start(folder);
+}
+function ensureConnected() {
+    if (!connecting) {
+        connecting = connect().catch(error => {
+            connecting = null;
+            bridgeStatus.textContent = `Not connected: ${error.message || error}`;
+        });
+    }
+    return connecting;
+}
+
+uxp.entrypoints.setup({
+    panels: {
+        transcripts: {
+            show() { ensureConnected(); },
+            async destroy() {
+                connecting = null;
+                await nativeBridge.stop();
+            },
+        },
+    },
+});
+ensureConnected();

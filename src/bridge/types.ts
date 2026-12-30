@@ -5,6 +5,8 @@ import type {
   PremiereProSequence,
 } from './index.js';
 
+import type { UxpCodeResult } from './uxp.js';
+
 export interface EnsureHostOptions {
   launchIfNeeded?: boolean;
   waitMs?: number;
@@ -27,6 +29,7 @@ export interface EnsureHostResult {
 
 export interface PremiereProTransport {
   executeScript(script: string, timeoutMs?: number, callerAuthored?: boolean): Promise<any>;
+  runUxpCode?(code: string, timeoutMs?: number): Promise<UxpCodeResult>;
   ensureHost?(options?: EnsureHostOptions): Promise<EnsureHostResult>;
   createProject(name: string, location: string): Promise<PremiereProProject>;
   openProject(path: string): Promise<PremiereProProject>;

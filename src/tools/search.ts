@@ -25,6 +25,8 @@ export const CORE_ADVERTISED_TOOL_NAMES = [
   'invoke_tool',
   'verify_premiere_connection',
   'list_sequences',
+  'search_uxp_api',
+  'run_uxp_code',
 ] as const;
 
 export type ToolsetMode = 'search' | 'full';
@@ -97,7 +99,7 @@ const BM25_B = 0.75;
 
 const CATEGORY_RULES: Array<{ category: ToolCategory; pattern: RegExp }> = [
   { category: 'connection', pattern: /^(search_tools|get_tool_schema|invoke_tool|verify_|ping|get_capabilities|get_premiere_state|get_version)/ },
-  { category: 'scripting', pattern: /(extendscript|evaluate_expression|inspect_dom)/ },
+  { category: 'scripting', pattern: /(extendscript|evaluate_expression|inspect_dom|uxp)/ },
   { category: 'export', pattern: /(export_|encode|render|encoder_preset|transcode|consolidate)/ },
   { category: 'graphics', pattern: /(mogrt|text_overlay|caption|title|graphics|adjustment_layer)/ },
   { category: 'effects', pattern: /(effect|transition|lumetri|color_|lut|keyframe)/ },

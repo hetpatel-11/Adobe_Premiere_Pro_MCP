@@ -21,7 +21,7 @@ Feedback and ideas welcome.
 
 **Operate local Adobe Premiere Pro projects through MCP.**
 
-284 Premiere tools behind `search_tools` / `invoke_tool`, 13 context resources, and 10 guided prompts for Codex, Claude Code, Claude Desktop, and other MCP clients. CEP is the supported production bridge; Adobe UXP is generally available; our native transcript companion is a preview.
+286 Premiere tools behind `search_tools` / `invoke_tool`, 13 context resources, and 10 guided prompts for Codex, Claude Code, Claude Desktop, and other MCP clients. CEP is the production bridge. On Premiere 25.6+ agents can also run code through Adobe UXP (preview).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-5fd3c6.svg)](LICENSE.md)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg)](https://nodejs.org/)
@@ -64,7 +64,7 @@ Requirements:
 - Adobe Premiere Pro 2020+
 - Premiere Pro, the MCP client, and this package on the same computer
 
-**Native transcript preview (#130).** [Adobe shipped UXP in Premiere 25.6](https://blog.developer.adobe.com/en/publish/2025/12/uxp-arrives-in-premiere-a-new-era-for-plugin-development). UXP uses native Premiere APIs, not the ExtendScript runner used by the MCP catalog. To evaluate it, enable developer mode and load `uxp-plugin/manifest.json` with UXP Developer Tool. Open MCP Transcripts, select one source clip in the Project panel, choose Transcribe and wait for Premiere, then save TXT or native JSON for timing. Availability depends on the host's [Transcript methods](https://developer.adobe.com/premiere-pro/uxp/ppro-reference/classes/transcript/). This manual companion isn't installed by the CLI, doesn't serve MCP requests, and hasn't been validated in Premiere. Keep CEP open for MCP.
+**UXP for agents (Premiere 25.6+).** `run_uxp_code` lets an agent write and run code against Premiere's own [UXP API](https://developer.adobe.com/premiere-pro/uxp/ppro-reference/), and `search_uxp_api` lets it look commands up first. Install the panel with `premiere-pro-mcp --install-uxp`, then open **Window > UXP Plugins > Premiere Pro MCP (UXP)**. It works beside the CEP panel, which the regular tools still use. The code can change anything in the open project; see [docs/uxp.md](https://github.com/hetpatel-11/Adobe_Premiere_Pro_MCP/blob/main/docs/uxp.md) for the limits and what has been tested.
 
 **Audio sync (#137).** `sync_clips_by_audio` finds where a shorter clip's audio occurs inside a longer recording by waveform cross-correlation (uses `FFMPEG_PATH` or `ffmpeg` on PATH; if neither exists it downloads a private static copy (about 19 MB) into `~/.premiere-mcp/bin` on first use, with no npm or package manager needed; `detect_silence` shares it). It returns the offset in seconds plus a 0–1 confidence and changes nothing by default. Pass `apply: { clipId, referenceTimelineStart }` to move a timeline clip into sync; it refuses when confidence is below `minConfidence` (default 0.5). The reference must be the longer file. For a reusable synced project item, you can still create a multicamera source sequence with audio synchronization in Premiere, then use `list_project_items` and `add_to_timeline`.
 
@@ -158,14 +158,14 @@ This repository is currently validated for:
 
 Current catalog status as of August 31, 2026:
 
-- `284` catalog tools (`search_tools`, `get_tool_schema`, `invoke_tool`, plus 281 Premiere operations)
-- `tools/list` advertises the small always-on set by default (`search_tools`, `get_tool_schema`, `invoke_tool`, `verify_premiere_connection`, `list_sequences`). Set `PREMIERE_MCP_TOOLSET=full` to list every tool, which is what Claude Code native tool search indexes
+- `286` catalog tools (`search_tools`, `get_tool_schema`, `invoke_tool`, plus 283 Premiere operations)
+- `tools/list` advertises the small always-on set by default (`search_tools`, `get_tool_schema`, `invoke_tool`, `verify_premiere_connection`, `list_sequences`, `search_uxp_api`, `run_uxp_code`). Set `PREMIERE_MCP_TOOLSET=full` to list every tool, which is what Claude Code native tool search indexes
 - coverage spans project setup, media ingest, bins, sequences, timeline editing, transitions, effects, keyframes, captions, markers, metadata, proxies, multicam, color, audio, exports, and higher-level assembly workflows
 - the catalog includes practical agent workflows such as product-spot assembly, motion-graphics demos, timeline razoring, caption reads, audio ducking, scene edit detection, EDL import, export readiness validation, and linked audio/video operations
 
 Most recent completed local live validation:
 
-- `284` catalog tools; `get_capabilities` reports `catalog.advertised` vs `catalog.tools`, local installation, and optional live connection state. `verify_premiere_connection` is the canonical read-only bridge and host readiness check
+- `286` catalog tools; `get_capabilities` reports `catalog.advertised` vs `catalog.tools`, local installation, and optional live connection state. `verify_premiere_connection` is the canonical read-only bridge and host readiness check
 - `0` known parked or placeholder tools are advertised
 - `import_ae_comps` is intentionally not advertised because Premiere returned `false` for real `.aep` fixtures in this environment and a generic `.aep` import can wedge the CEP bridge
 
@@ -237,7 +237,7 @@ For manual registration in any MCP client, use the global command after npm inst
 }
 ```
 
-The supported UI bridge is CEP. If Premiere does not expose the extension, enable **UXP Plugins > Enable developer mode** in Premiere preferences, restart Premiere, and reopen the CEP panel. The optional UXP transcript panel is separate.
+The supported UI bridge is CEP. If Premiere does not expose the extension, enable **UXP Plugins > Enable developer mode** in Premiere preferences, restart Premiere, and reopen the CEP panel. The UXP panel is separate.
 
 For a real-host sweep, use a disposable Premiere project and run `node scripts/live-tool-sweep.mjs`; it creates temporary `Sweep ...` sequences in the current project.
 
@@ -265,7 +265,7 @@ For a real-host sweep, use a disposable Premiere project and run `node scripts/l
 
 ## Tools
 
-All `284` catalog tools have an implementation. `tools/list` advertises a small always-on set so hosts that dump every MCP schema do not spend the context window on unused Premiere operations (Anthropic tool-search / MCP progressive discovery). Call `search_tools` (BM25 `query` or regex `pattern`), optionally `get_tool_schema`, then `invoke_tool`. Set `PREMIERE_MCP_TOOLSET=full` to restore a flat 284-tool list. This catalog explains the editing surface in human terms. Start with `verify_premiere_connection`, then inspect the project before asking an agent to mutate it.
+All `286` catalog tools have an implementation. `tools/list` advertises a small always-on set so hosts that dump every MCP schema do not spend the context window on unused Premiere operations (Anthropic tool-search / MCP progressive discovery). Call `search_tools` (BM25 `query` or regex `pattern`), optionally `get_tool_schema`, then `invoke_tool`. Set `PREMIERE_MCP_TOOLSET=full` to restore a flat 286-tool list. This catalog explains the editing surface in human terms. Start with `verify_premiere_connection`, then inspect the project before asking an agent to mutate it.
 
 ### Discovery and project inspection
 
