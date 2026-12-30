@@ -49,11 +49,12 @@ const manifest = {
   }
 };
 
-const launcher = `import { cpSync, existsSync, mkdirSync } from 'node:fs';
+const launcher = `import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { installPanel } from './install-panel.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const bridgeSource = join(root, 'cep-plugin');
@@ -83,7 +84,7 @@ function installCepBridge() {
   }
 
   if (!existsSync(bridgeSource)) throw new Error('The bundled CEP bridge is missing. Reinstall the MCP bundle.');
-  cpSync(bridgeSource, target, { recursive: true, force: true });
+  installPanel(bridgeSource, target);
 }
 
 try {
@@ -103,6 +104,7 @@ await cp(join(root, 'dist'), join(serverDirectory, 'dist'), { recursive: true })
 await cp(join(root, 'cep-plugin'), join(serverDirectory, 'cep-plugin'), { recursive: true });
 await cp(join(root, 'package.json'), join(serverDirectory, 'package.json'));
 await cp(join(root, 'package-lock.json'), join(serverDirectory, 'package-lock.json'));
+await cp(join(root, 'scripts', 'install-panel.mjs'), join(serverDirectory, 'install-panel.mjs'));
 await writeFile(join(serverDirectory, 'launcher.js'), launcher);
 await writeFile(join(stagingDirectory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 

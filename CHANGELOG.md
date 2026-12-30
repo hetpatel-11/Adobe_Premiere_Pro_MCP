@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Releases use semantic versioning.
 
+## [1.3.2] - 2026-12-29
+
+- Installing clears files that are not part of the panel from its folder. Leftovers from the archived `premiere-pro-mcp` package, which used the same folder, could invalidate the panel signature.
+- A failed Premiere launch no longer crashes the server (#134).
+
 ## [1.3.1] - 2026-12-29
 
 - Ship the CEP panel self-signed in the npm package, the MCPB bundle and git checkouts. Premiere rejected the unsigned panel with "Signature verification failed" for some users even with PlayerDebugMode set (#100, #121, #145).

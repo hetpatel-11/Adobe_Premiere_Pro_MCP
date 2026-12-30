@@ -199,12 +199,8 @@ Write-Host 'Installing Premiere CEP extension...'
 if (-not (Test-Path -LiteralPath $cepExtensionsDir)) {
     New-Item -ItemType Directory -Path $cepExtensionsDir -Force | Out-Null
 }
-if (-not (Test-Path -LiteralPath $cepTargetDir)) {
-    New-Item -ItemType Directory -Path $cepTargetDir -Force | Out-Null
-}
-# Copy over the live extension so a running panel is not deleted out from
-# under itself.
-Copy-Item -Path (Join-Path $repoRoot 'cep-plugin\*') -Destination $cepTargetDir -Recurse -Force
+& $script:nodePath (Join-Path $scriptDir 'install-panel.mjs') (Join-Path $repoRoot 'cep-plugin') $cepTargetDir
+if ($LASTEXITCODE -ne 0) { throw 'Installing the CEP panel failed.' }
 
 Write-Host "Preparing bridge temp directory: $TempDir"
 if (-not (Test-Path -LiteralPath $TempDir)) {

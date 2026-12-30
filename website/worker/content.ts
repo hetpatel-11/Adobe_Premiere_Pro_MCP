@@ -1,5 +1,7 @@
+import { version } from "../../package.json"
+
 export const SITE = "https://premiere-mcp.com"
-export const VERSION = "1.2.11"
+export const VERSION = version
 export const PACKAGE = "adobe-premiere-pro-mcp"
 export const CLI = "premiere-pro-mcp"
 export const REPO = "https://github.com/hetpatel-11/Adobe_Premiere_Pro_MCP"
@@ -10,7 +12,7 @@ export const HOME_MD = `# Premiere Pro MCP
 
 Premiere Pro MCP is the original open-source local MCP server for Adobe Premiere Pro. The product site is [premiere-mcp.com](https://premiere-mcp.com/). The npm package is \`${PACKAGE}\`. The official CLI is \`${CLI}\`.
 
-283 tools talk to Premiere through a CEP file bridge on the same machine as Cursor, Claude, Codex, or Claude Code. Footage and project files stay on disk.
+284 tools talk to Premiere through a CEP file bridge on the same machine as Cursor, Claude, Codex, or Claude Code. Footage and project files stay on disk.
 
 ## When to use this
 
@@ -93,7 +95,7 @@ Premiere Pro MCP is independent open-source software that lets AI agents edit Ad
 
 The server is local. An MCP client (Cursor, Claude Desktop, Claude Code, Codex, or any client that can spawn a local command) talks to the \`${CLI}\` process. That process writes ExtendScript into a private temp directory. The MCP Bridge CEP panel inside Premiere evaluates the script and writes JSON back. Green on the panel means both sides are ready.
 
-The catalog is 283 tools covering timeline edits, effects and color, media and bins, audio and captions, export, and discovery. CEP is the production bridge. UXP is an experimental preview and is not installed by the CLI.
+The catalog is 284 tools covering timeline edits, effects and color, media and bins, audio and captions, export, and discovery. CEP is the production bridge. UXP is an experimental preview and is not installed by the CLI.
 
 The project is MIT licensed. It is unofficial and is not affiliated with, endorsed by, or sponsored by Adobe. Adobe, Premiere, and Premiere Pro are trademarks of Adobe.
 
@@ -188,7 +190,7 @@ export const PAGES: Record<
   "/": {
     title: "Premiere Pro MCP — local MCP server for Adobe Premiere Pro",
     description:
-      "Premiere Pro MCP is the original open-source local MCP server for Adobe Premiere Pro. 283 tools, CEP file bridge, npm package adobe-premiere-pro-mcp.",
+      "Premiere Pro MCP is the original open-source local MCP server for Adobe Premiere Pro. 284 tools, CEP file bridge, npm package adobe-premiere-pro-mcp.",
     markdown: HOME_MD,
   },
   "/docs/": {

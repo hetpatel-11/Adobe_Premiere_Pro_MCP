@@ -186,7 +186,7 @@ export const OPENAPI = {
           package: { type: "string", examples: [PACKAGE] },
           cli: { type: "string", examples: [CLI] },
           version: { type: "string", examples: [VERSION] },
-          tools: { type: "integer", examples: [283] },
+          tools: { type: "integer", examples: [284] },
           homepage: { type: "string", format: "uri" },
           docs: { type: "string", format: "uri" },
           openapi: { type: "string", format: "uri" },
@@ -270,7 +270,7 @@ export const STATUS = {
   package: PACKAGE,
   cli: CLI,
   version: VERSION,
-  tools: 283,
+  tools: 284,
   homepage: `${SITE}/`,
   docs: `${SITE}/docs/`,
   openapi: `${SITE}/openapi.json`,
@@ -294,7 +294,7 @@ export const MCP_SERVER_CARD = {
     name: "premiere-pro-mcp",
     title: "Premiere Pro MCP",
     description:
-      "Local MCP server for Adobe Premiere Pro. 283 tools through a CEP file bridge. Install adobe-premiere-pro-mcp and run premiere-pro-mcp on the same machine as Premiere. Not a remote Streamable HTTP MCP.",
+      "Local MCP server for Adobe Premiere Pro. 284 tools through a CEP file bridge. Install adobe-premiere-pro-mcp and run premiere-pro-mcp on the same machine as Premiere. Not a remote Streamable HTTP MCP.",
   },
   transport: {
     type: "stdio",
