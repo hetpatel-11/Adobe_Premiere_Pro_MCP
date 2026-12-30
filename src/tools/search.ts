@@ -38,6 +38,7 @@ export type ToolCategory =
   | 'timeline'
   | 'effects'
   | 'audio'
+  | 'transcript'
   | 'markers'
   | 'graphics'
   | 'export'
@@ -97,6 +98,7 @@ const BM25_B = 0.75;
 
 const CATEGORY_RULES: Array<{ category: ToolCategory; pattern: RegExp }> = [
   { category: 'connection', pattern: /^(search_tools|get_tool_schema|invoke_tool|verify_|ping|get_capabilities|get_premiere_state|get_version)/ },
+  { category: 'transcript', pattern: /^(get_transcript_status|transcribe_clip|export_transcript)$/ },
   { category: 'scripting', pattern: /(extendscript|evaluate_expression|inspect_dom)/ },
   { category: 'export', pattern: /(export_|encode|render|encoder_preset|transcode|consolidate)/ },
   { category: 'graphics', pattern: /(mogrt|text_overlay|caption|title|graphics|adjustment_layer)/ },

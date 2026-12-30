@@ -1,3 +1,4 @@
+import type { NativeTranscriptStatus, NativeTranscriptionRequest, NativeTranscriptExport } from './uxp.js';
 import type {
   PremiereProClip,
   PremiereProProject,
@@ -26,6 +27,9 @@ export interface EnsureHostResult {
 }
 
 export interface PremiereProTransport {
+  getNativeTranscriptStatus?(clipId?: string): Promise<NativeTranscriptStatus>;
+  transcribeNativeClip?(clipId: string): Promise<NativeTranscriptionRequest>;
+  exportNativeTranscript?(clipId: string, format: 'txt' | 'json'): Promise<NativeTranscriptExport>;
   executeScript(script: string, timeoutMs?: number, callerAuthored?: boolean): Promise<any>;
   ensureHost?(options?: EnsureHostOptions): Promise<EnsureHostResult>;
   createProject(name: string, location: string): Promise<PremiereProProject>;
