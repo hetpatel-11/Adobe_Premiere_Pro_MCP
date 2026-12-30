@@ -164,6 +164,15 @@ describe('native UXP round trip', () => {
     await expect(client.runCode('return 1', 5000)).rejects.toBeInstanceOf(UxpNotConnectedError);
     expect(await fs.readdir(directory)).toEqual([]);
   });
+  it('never claims nothing ran if the panel took the request at the deadline', async () => {
+    await panel.stop();
+    const pending = client.runCode('return 1', 250);
+    const outcome = expect(pending).rejects.toBeInstanceOf(UxpStillRunningError);
+    // Taken after the last look at the queue, just before the timeout.
+    await sleep(215);
+    for (const name of await fs.readdir(directory)) if (name.startsWith('uxp-command-')) await fs.unlink(join(directory, name));
+    await outcome;
+  });
   it('says the outcome is unknown when code outlives the timeout', async () => {
     await expect(client.runCode('await new Promise(() => {})', 900)).rejects.toBeInstanceOf(UxpStillRunningError);
     // The panel is still busy with it; drop the panel rather than wait.

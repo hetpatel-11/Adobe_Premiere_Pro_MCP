@@ -8,7 +8,7 @@ export const UXP_API_OLDEST = '26.2.1';
 /** Present in older published types but gone from 27.0.0. */
 export const UXP_API_REMOVED: string[] = ["ProjectConverterStatic.importFromFinalCutProXML","ProjectConverterStatic.importFromOpenTimelineIO"];
 
-/** [name, signature, documentation, first version it appeared in, or '' if already in 26.2.1] */
+/** [name, signature, documentation, first published types that list it, or '' if already in 26.2.1] */
 export const UXP_API: Array<[string, string, string, string]> = [
   ["AAFExportOptionsStatic.new","new (): AAFExportOptions; (): AAFExportOptions","Construct an object that contains properties for AAF export.","26.5.1"],
   ["AAFExportOptions.setAudioFileFormat","setAudioFileFormat(audioFileFormat: Constants.AAFExportAudioFormat): AAFExportOptions","Set the audio file format (0 for AIFF, 1 for WAV)","26.3.0"],

@@ -66,7 +66,7 @@ export const UXP_API_OLDEST = '${VERSIONS[0]}';
 /** Present in older published types but gone from ${VERSIONS.at(-1)}. */
 export const UXP_API_REMOVED: string[] = ${JSON.stringify(removed)};
 
-/** [name, signature, documentation, first version it appeared in, or '' if already in ${VERSIONS[0]}] */
+/** [name, signature, documentation, first published types that list it, or '' if already in ${VERSIONS[0]}] */
 export const UXP_API: Array<[string, string, string, string]> = [
 ${rows.map((row) => `  ${JSON.stringify(row)},`).join('\n')}
 ];

@@ -16,7 +16,7 @@ describe('search_uxp_api', () => {
   ])('puts the best match for %s first', (query, expected) => {
     expect(searchUxpApi(query).matches[0].name.startsWith(expected)).toBe(true);
   });
-  it('marks commands that need a newer Premiere', () => {
+  it('marks commands that were documented later', () => {
     expect(searchUxpApi('MogrtText.setText').matches[0]).toMatchObject({ since: '27.0.0' });
     expect(searchUxpApi('executeTransaction').matches[0]).not.toHaveProperty('since');
   });

@@ -82,12 +82,14 @@ export class UxpBridge {
         // The panel deletes the request before running it.
         if (!pickedUp) pickedUp = !(await exists(command));
         if (!pickedUp && Date.now() >= pickupBy) {
-          // Take the request back. If the panel got there first, keep waiting.
-          pickedUp = !(await fs.unlink(command).then(() => true, () => false));
+          pickedUp = !(await takeBack(command));
           if (!pickedUp) break;
         }
         await new Promise(resolve => setTimeout(resolve, 100));
       }
+      // The panel may have taken it since the last look, so only a request we
+      // still hold proves that nothing ran.
+      if (!pickedUp && Date.now() >= expiresAt) pickedUp = !(await takeBack(command));
       if (pickedUp) throw new UxpStillRunningError(`Premiere accepted the request but did not answer within ${Math.round(timeoutMs / 1000)} s.`);
       throw new UxpNotConnectedError('UXP bridge timed out: the Premiere Pro MCP (UXP) panel is not connected.');
     } finally {
@@ -107,6 +109,11 @@ async function readIfPresent(file: string): Promise<string | undefined> {
 
 function parseJson(raw: string): any {
   try { return JSON.parse(raw); } catch { return undefined; }
+}
+
+/** True if the request was still waiting, and is now withdrawn. */
+async function takeBack(file: string): Promise<boolean> {
+  return fs.unlink(file).then(() => true, () => false);
 }
 
 async function exists(file: string): Promise<boolean> {

@@ -2,7 +2,7 @@
 
 Two tools give an agent Premiere's UXP API directly:
 
-- `search_uxp_api` looks up classes, methods and signatures, with the Premiere version each one first appeared in.
+- `search_uxp_api` looks up classes, methods and signatures, with the version of Adobe's published definitions each one first appeared in.
 - `run_uxp_code` runs JavaScript the agent writes in the open project.
 
 The regular tools still use the CEP panel. Both can be open at once, and neither answers for the other.

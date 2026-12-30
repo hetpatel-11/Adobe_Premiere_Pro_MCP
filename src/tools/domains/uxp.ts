@@ -28,7 +28,7 @@ return { name: await clips[0].getName(), disabled: await clips[0].isDisabled() }
 export const uxpTools: ToolModule[] = [
   {
     name: 'search_uxp_api',
-    description: 'Looks up Premiere Pro\'s UXP JavaScript API: classes, methods, signatures, and the version each one appeared in. Also returns the rules and an example for run_uxp_code. Call this before writing UXP code.',
+    description: 'Looks up Premiere Pro\'s UXP JavaScript API: classes, methods, signatures, and the version each one was first documented in. Also returns the rules and an example for run_uxp_code. Call this before writing UXP code.',
     inputSchema: z.object({
       query: z.string().min(1).max(200).describe('What you want to do or a class or method name, for example "keyframe", "Sequence", or "export frame"'),
       limit: z.number().int().min(1).max(80).optional().describe('Maximum matches (default 20)'),
@@ -77,7 +77,7 @@ export function searchUxpApi(query: string, limit = 20): any {
       ...(since && { since }),
     })),
     totalMatches: scored.length,
-    versions: `A since field means the command needs that Premiere version or newer. Without one it was already in ${UXP_API_OLDEST}. Removed by ${UXP_API_VERSION}: ${UXP_API_REMOVED.join(', ')}.`,
+    versions: `since is the first of Adobe\'s published API definitions that lists the command, so it may be missing in older Premiere versions. Check with typeof before relying on it. Without since it was already listed in ${UXP_API_OLDEST}. Removed by ${UXP_API_VERSION}: ${UXP_API_REMOVED.join(', ')}.`,
     rules: RULES,
     example: EXAMPLE,
   };
