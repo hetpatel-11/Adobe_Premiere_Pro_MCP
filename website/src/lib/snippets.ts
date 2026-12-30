@@ -32,7 +32,7 @@ Do not install similarly named packages.
 export const CODEX_PLUGIN = `codex plugin marketplace add .
 codex plugin add premiere-pro-mcp@adobe-premiere-pro-mcp`
 
-export const CLAUDE_CODE_PLUGIN = `/plugin marketplace add .
+export const CLAUDE_CODE_PLUGIN = `/plugin marketplace add ./
 /plugin install premiere-pro-mcp@adobe-premiere-pro-mcp`
 
 export const RELEASES =
