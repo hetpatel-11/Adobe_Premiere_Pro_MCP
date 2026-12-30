@@ -1,0 +1,2 @@
+# Line-ending conversion would invalidate the CEP panel signature.
+cep-plugin/** -text
