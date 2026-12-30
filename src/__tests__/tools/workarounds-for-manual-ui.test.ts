@@ -87,17 +87,26 @@ describe('start_export_job', () => {
     });
     expect(executeScript.mock.calls[0][0]).toMatch(/exportAsMediaDirect\([^)]*, 1\)/);
   });
+
+  it('refuses a second job for the same output while the first is still rendering', async () => {
+    const executeScript = jest.fn(() => new Promise(() => {}));
+    const args = { sequenceId: 'seq-1', outputPath: join(dir, 'twice.mp4'), presetPath: preset };
+    expect(await tool(exportTools, 'start_export_job').run(ctxWith({ executeScript }), args)).toMatchObject({ success: true });
+    expect(await tool(exportTools, 'start_export_job').run(ctxWith({ executeScript }), args)).toMatchObject({ success: false });
+    expect(executeScript).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('export job script, run against a stand-in ExtendScript File', () => {
   // The script as Premiere would run it: a function body using File and __findSequence.
-  const run = (disk: Record<string, { length: number; modified: number }>, exportWrites: boolean) => {
+  let renders = 0;
+  const run = (disk: Record<string, { length: number; modified: number }>, exportWrites: boolean, allowOverwrite = true) => {
     class File {
       exists: boolean; length: number; modified: Date;
       constructor(p: string) { const f = disk[p]; this.exists = !!f; this.length = f?.length ?? 0; this.modified = new Date(f?.modified ?? 0); }
     }
-    const sequence = { exportAsMediaDirect: (p: string) => { if (exportWrites) disk[p] = { length: 99, modified: Date.now() + 5000 }; return 'No Error'; } };
-    const body = exportJobScript('seq-1', '/out/reel.mp4', '/p.epr', 'entire');
+    const sequence = { exportAsMediaDirect: (p: string) => { renders++; if (exportWrites) disk[p] = { length: 99, modified: Date.now() + 5000 }; return 'No Error'; } };
+    const body = exportJobScript('seq-1', '/out/reel.mp4', '/p.epr', 'entire', allowOverwrite);
     return JSON.parse(new Function('File', '__findSequence', body)(File, () => sequence));
   };
 
@@ -107,6 +116,13 @@ describe('export job script, run against a stand-in ExtendScript File', () => {
 
   it('counts a file this render replaced', () => {
     expect(run({ '/out/reel.mp4': { length: 1000, modified: Date.now() - 60000 } }, true)).toMatchObject({ success: true, bytes: 99 });
+  });
+
+  it('does not render over a file that appeared after the job was queued, without allowOverwrite', () => {
+    renders = 0;
+    const result = run({ '/out/reel.mp4': { length: 1000, modified: Date.now() - 60000 } }, true, false);
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining('allowOverwrite') });
+    expect(renders).toBe(0);
   });
 
   it('counts a new file', () => {

@@ -533,7 +533,7 @@ const exportJobs = new Map<string, ExportJob>();
 
 const WORK_AREA_TYPE: Record<ExportSourceRange, number> = { entire: 0, in_out: 1, work_area: 2 };
 
-export function exportJobScript(sequenceId: string, outputPath: string, presetPath: string, sourceRange: ExportSourceRange): string {
+export function exportJobScript(sequenceId: string, outputPath: string, presetPath: string, sourceRange: ExportSourceRange, allowOverwrite = false): string {
   return `
       var sequence = __findSequence(${JSON.stringify(sequenceId)});
       if (!sequence) return JSON.stringify({ success: false, error: "Sequence not found by id: " + ${JSON.stringify(sequenceId)} });
@@ -542,6 +542,8 @@ export function exportJobScript(sequenceId: string, outputPath: string, presetPa
       // With allowOverwrite an old file sits at the path already; only a file this render wrote counts.
       var previous = new File(${JSON.stringify(outputPath)});
       var previousModified = previous.exists ? previous.modified.getTime() : null;
+      // Checked again here: a file can appear between submitting the job and Premiere getting to it.
+      if (previous.exists && !${allowOverwrite ? 'true' : 'false'}) return JSON.stringify({ success: false, error: "Output file appeared before the render started; pass allowOverwrite:true to replace it." });
       var result = sequence.exportAsMediaDirect(${JSON.stringify(outputPath)}, ${JSON.stringify(presetPath)}, ${WORK_AREA_TYPE[sourceRange]});
       var written = new File(${JSON.stringify(outputPath)});
       var fresh = written.exists && written.length > 0 && (previousModified === null || written.modified.getTime() > previousModified);
@@ -562,7 +564,12 @@ async function startExportJob(ctx: ToolContext, args: any): Promise<any> {
   const presetResolution = await resolvePresetPath(args.presetPath, args.presetName);
   if (!presetResolution.success) return { ...presetResolution, tool: 'start_export_job' };
   const presetPath = presetResolution.presetPath;
-  const pathErrors = await validateExportPaths(args.outputPath, presetPath, args.allowOverwrite ?? false);
+  const allowOverwrite = args.allowOverwrite ?? false;
+  const pathErrors = await validateExportPaths(args.outputPath, presetPath, allowOverwrite);
+  const pending = [...exportJobs.values()].find((j) => j.status === 'running' && j.outputPath === args.outputPath);
+  if (pending && !allowOverwrite) {
+    pathErrors.push({ code: 'OUTPUT_PENDING', message: `Export job ${pending.jobId} is already rendering to this path; pass allowOverwrite:true to replace its output.`, path: args.outputPath });
+  }
   if (pathErrors.length > 0) {
     return { success: false, tool: 'start_export_job', error: pathErrors.map((e) => e.message).join(' '), errors: pathErrors };
   }
@@ -579,7 +586,7 @@ async function startExportJob(ctx: ToolContext, args: any): Promise<any> {
   exportJobs.set(job.jobId, job);
   const timeoutMs = (args.timeoutSeconds ?? 1800) * 1000;
   // Not awaited on purpose: the caller gets the jobId now and polls.
-  ctx.bridge.executeScript(exportJobScript(job.sequenceId, job.outputPath, presetPath, sourceRange), timeoutMs)
+  ctx.bridge.executeScript(exportJobScript(job.sequenceId, job.outputPath, presetPath, sourceRange, allowOverwrite), timeoutMs)
     .then((result: any) => {
       job.result = result;
       job.status = result?.success ? 'done' : 'failed';
