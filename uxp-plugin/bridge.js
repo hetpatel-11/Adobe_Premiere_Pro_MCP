@@ -58,48 +58,48 @@ for (const button of buttons) {
 }
 
 
-// The preview bridge has its own namespace and user-selected folder permission.
-// It does not claim CEP commands or report a CEP heartbeat.
+// The server and this panel meet in a fixed folder, so nobody has to pick one.
+// This never claims CEP commands or reports a CEP heartbeat.
 const uxp = require('uxp');
 const bridgeStatus = document.getElementById('bridge-status');
 const nativeBridge = require('./roundtrip.js').createRoundtripBridge({
     ppro: require('premierepro'),
     host: uxp.host,
-    onStatus: message => { bridgeStatus.textContent = message; },
+    onStatus: message => {
+        bridgeStatus.textContent = message;
+        bridgeStatus.className = message === 'Connected' ? 'connected' : '';
+    },
 });
-let panelVisible = false;
-let connectionRequest = 0;
-const connectButton = document.getElementById('connect-bridge');
-const disconnectButton = document.getElementById('disconnect-bridge');
-connectButton.addEventListener('click', async () => {
-    connectButton.disabled = true;
-    const request = ++connectionRequest;
-    try {
-        const folder = await uxp.storage.localFileSystem.getFolder();
-        if (folder && panelVisible && request === connectionRequest) await nativeBridge.start(folder);
-    } catch (error) { bridgeStatus.textContent = error.message || String(error); }
-    finally { connectButton.disabled = false; }
-});
-disconnectButton.addEventListener('click', async () => {
-    connectionRequest++;
-    await nativeBridge.stop();
-    bridgeStatus.textContent = 'Read-only bridge disconnected.';
-});
+
+let connecting = null;
+async function connect() {
+    const home = require('os').homedir().replace(/\\/g, '/').replace(/^\/?/, '/');
+    const url = path => 'file:' + encodeURI(home + path);
+    const files = uxp.storage.localFileSystem;
+    let folder;
+    try { folder = await files.getEntryWithUrl(url('/.premiere-mcp-bridge/uxp')); }
+    catch (_) { folder = await files.createEntryWithUrl(url('/.premiere-mcp-bridge/uxp'), { type: uxp.storage.types.folder }); }
+    await nativeBridge.start(folder);
+}
+function ensureConnected() {
+    if (!connecting) {
+        connecting = connect().catch(error => {
+            connecting = null;
+            bridgeStatus.textContent = `Not connected: ${error.message || error}`;
+        });
+    }
+    return connecting;
+}
+
 uxp.entrypoints.setup({
     panels: {
         transcripts: {
-            show() { panelVisible = true; },
-            async hide() {
-                panelVisible = false;
-                connectionRequest++;
-                await nativeBridge.stop();
-                bridgeStatus.textContent = 'Read-only bridge disconnected. Connect again to resume.';
-            },
+            show() { ensureConnected(); },
             async destroy() {
-                panelVisible = false;
-                connectionRequest++;
+                connecting = null;
                 await nativeBridge.stop();
             },
         },
     },
 });
+ensureConnected();

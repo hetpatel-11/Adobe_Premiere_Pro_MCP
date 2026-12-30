@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Releases use semantic versioning.
 
+## [Unreleased]
+
+- `run_uxp_code` lets agents run their own code against Premiere's UXP API, and `search_uxp_api` looks commands up (preview, Premiere 25.6+). Built on the UXP queue by @dalanmcnabola (#138).
+- `premiere-pro-mcp --install-uxp` installs the UXP panel. Releases also include it as a `.ccx`.
+
 ## [1.3.2] - 2026-12-29
 
 - Installing clears files that are not part of the panel from its folder. Leftovers from the archived `premiere-pro-mcp` package, which used the same folder, could invalidate the panel signature.

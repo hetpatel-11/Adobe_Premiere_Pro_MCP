@@ -1,7 +1,12 @@
-// Named native operations only: this queue cannot execute ExtendScript or arbitrary JavaScript.
+// The queue shared with the server. run_code is the only method that takes code.
+const { runCode } = require('./run-code.js');
+const MAX_REQUEST = 512 * 1024;
 const COMMAND = /^uxp-command-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json$/i;
 
 async function dispatch(request, ppro, host) {
+    if (request.method === 'run_code') {
+        return { hostVersion: String(host.version || 'unknown'), ...await runCode(request.code, ppro) };
+    }
     if (request.method !== 'get_active_sequence') {
         throw Object.assign(new Error('Unsupported native UXP operation.'), { code: 'UNSUPPORTED_OPERATION' });
     }
@@ -24,7 +29,7 @@ function createRoundtripBridge({ ppro, host, onStatus, schedule = setTimeout, ca
         let request;
         try {
             const raw = await file.read();
-            if (raw.length > 32768) throw new Error('Request exceeds 32 KiB.');
+            if (raw.length > MAX_REQUEST) throw new Error('Request is too large.');
             request = JSON.parse(raw);
         } catch (error) {
             // Consume malformed requests once; use the filename ID, never payload paths.
@@ -36,13 +41,14 @@ function createRoundtripBridge({ ppro, host, onStatus, schedule = setTimeout, ca
         if (generation !== token) return;
         const valid = request && request.protocol === 1 && request.id === id &&
             typeof request.method === 'string' && Number.isFinite(request.expiresAt) &&
-            Object.keys(request).every(key => ['protocol', 'id', 'method', 'expiresAt'].includes(key));
+            (request.method === 'run_code') === (typeof request.code === 'string') &&
+            Object.keys(request).every(key => ['protocol', 'id', 'method', 'expiresAt', 'code'].includes(key));
         if (!valid) {
             await reply(id, { ok: false, error: { code: 'INVALID_REQUEST', message: 'Invalid UXP request envelope.' } });
             return;
         }
         // Never execute abandoned requests after the client has already timed out.
-        if (request.expiresAt <= now() || request.expiresAt > now() + 60000) return;
+        if (request.expiresAt <= now() || request.expiresAt > now() + 600000) return;
         let response;
         try { response = { ok: true, result: await dispatch(request, ppro, host) }; }
         catch (error) { response = { ok: false, error: { code: error.code || 'HOST_ERROR', message: error.message || String(error) } }; }
@@ -94,7 +100,7 @@ function createRoundtripBridge({ ppro, host, onStatus, schedule = setTimeout, ca
             // A stop or newer connect may have arrived while the old poll finished.
             if (generation !== token) return;
             folder = selectedFolder;
-            onStatus(`Read-only bridge connected: ${folder.nativePath}`);
+            onStatus('Connected');
             inFlight = poll(token);
         },
         stop,

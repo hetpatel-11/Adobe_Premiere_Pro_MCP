@@ -13,6 +13,7 @@ function printHelp(): void {
 Usage:
   premiere-pro-mcp                 Start the MCP stdio server
   premiere-pro-mcp --install-cep   Install the CEP bridge and configure supported MCP clients
+  premiere-pro-mcp --install-uxp   Install the UXP panel (Premiere 25.6+), which lets agents run UXP code
   premiere-pro-mcp --doctor        Check the local server, CEP bridge, and client configuration
   premiere-pro-mcp --version       Print the installed package version
   premiere-pro-mcp --help          Show this help
@@ -64,6 +65,10 @@ async function main(): Promise<void> {
     case 'install-cep':
     case 'setup':
       await runPlatformScript('install-macos.sh', 'install-windows.ps1', ['-SkipBuild']);
+      return;
+    case '--install-uxp':
+    case 'install-uxp':
+      process.exitCode = await run(process.execPath, [join(packageRoot, 'scripts', 'install-uxp.mjs')]);
       return;
     case '--doctor':
     case 'doctor':

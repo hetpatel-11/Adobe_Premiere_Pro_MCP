@@ -87,27 +87,13 @@ Applying an effect through the DOM index therefore landed on the gap and returne
 `success: true` having modified nothing. Resolve QE items by matching `start.ticks` against the
 DOM clip and skipping anything whose `type` is not `"Clip"`.
 
-### UXP bridge preview validation scope
+### UXP panel is a preview
 
-Status: preview; read-only round trip verified in Premiere Pro 26.5.4.
-The originally requested 26.5.3 remains untested.
+Status: edits verified in Premiere Pro 26.0.0 on macOS; Windows, Premiere 27 and
+the Creative Cloud install route are untested. See [docs/uxp.md](docs/uxp.md).
 
-Older versions of `uxp-plugin/` were confirmed non-functional in Premiere 26.0.2:
-wrong host module (`premiere` instead of `premierepro`), missing entrypoint setup,
-and `permissions` instead of `requiredPermissions`. The current preview uses
-`premierepro`, registers its `transcripts` entrypoint with `entrypoints.setup`,
-and requests folder-scoped filesystem permission. The panel loaded successfully
-and returned the actual project and sequence through the native API in 26.5.4.
-
-The manual transcript panel now has an opt-in read-only queue for the
-`get_active_sequence` diagnostic. It does not execute ExtendScript, consume CEP
-commands, publish a CEP heartbeat or route MCP catalog tools. CEP remains the
-supported production editing bridge. Native transcription/status/export through
-the queue are deferred to separate changes.
-
-See [the UXP round-trip check](docs/uxp-roundtrip.md) for exact setup and manual
-acceptance steps and the captured 26.5.4 result. Other host versions, complete
-lifecycle/error behavior and the manual transcript buttons still need validation.
+Code from `run_uxp_code` cannot be stopped once Premiere has started it. A long
+loop without an `await` freezes Premiere until it ends.
 
 ### `get_render_queue_status`
 

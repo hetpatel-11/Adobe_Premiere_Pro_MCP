@@ -11,6 +11,8 @@ const requiredPaths = [
   'cep-plugin/mimetype',
   'scripts/install-macos.sh',
   'scripts/install-panel.mjs',
+  'scripts/install-uxp.mjs',
+  'uxp-plugin/run-code.js',
   'scripts/install-windows.ps1',
   'scripts/doctor-macos.sh',
   'scripts/doctor-windows.ps1',

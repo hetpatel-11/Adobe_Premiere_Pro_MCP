@@ -18,6 +18,7 @@ import { sequenceTools } from './sequence.js';
 import { timelineTools } from './timeline.js';
 import { syncTools } from './sync.js';
 import { tracksTools } from './tracks.js';
+import { uxpTools } from './uxp.js';
 import { workflowsTools } from './workflows.js';
 
 export const domainTools: ToolModule[] = [
@@ -33,5 +34,6 @@ export const domainTools: ToolModule[] = [
   ...syncTools,
   ...timelineTools,
   ...tracksTools,
+  ...uxpTools,
   ...workflowsTools,
 ];

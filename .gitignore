@@ -19,3 +19,7 @@ release-artifacts/
 
 # Cloudflare
 .wrangler/
+
+# UXP Developer Tool
+.uxprc
+*.ccx

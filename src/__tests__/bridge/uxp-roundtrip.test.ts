@@ -5,10 +5,13 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runInNewContext } from 'node:vm';
 import { randomUUID } from 'node:crypto';
-import { UxpBridge } from '../../bridge/uxp.js';
+import { UxpBridge, UxpNotConnectedError, UxpStillRunningError } from '../../bridge/uxp.js';
 
 type NativePanel = { start(folder: unknown): Promise<void>; stop(): Promise<void> };
-const source = readFileSync(join(__dirname, '../../../uxp-plugin/roundtrip.js'), 'utf8');
+const plugin = join(__dirname, '../../../uxp-plugin');
+const source = readFileSync(join(plugin, 'roundtrip.js'), 'utf8');
+// Loaded in this realm, as the panel does, so results compare as plain objects.
+const runCodeModule = require(join(plugin, 'run-code.js'));
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 function folderAdapter(directory: string) {
   return {
@@ -26,7 +29,7 @@ function folderAdapter(directory: string) {
   };
 }
 
-describe('read-only native UXP round trip', () => {
+describe('native UXP round trip', () => {
   let directory: string;
   let panel: NativePanel;
   let getActiveProject: jest.Mock;
@@ -36,13 +39,13 @@ describe('read-only native UXP round trip', () => {
     directory = await fs.mkdtemp(join(tmpdir(), 'premiere-uxp-test-'));
     getActiveSequence = jest.fn().mockResolvedValue({ name: 'Interview — v02' });
     getActiveProject = jest.fn().mockResolvedValue({ name: 'Scratch project', getActiveSequence });
-    const context = { module: { exports: {} }, setTimeout, clearTimeout };
+    const context = { module: { exports: {} }, setTimeout, clearTimeout, require: () => runCodeModule };
     runInNewContext(source, context);
     const api = context.module.exports as { createRoundtripBridge(options: unknown): NativePanel };
     panel = api.createRoundtripBridge({
       ppro: { Project: { getActiveProject } }, host: { version: '26.5.3' }, onStatus: jest.fn(),
     });
-    client = new UxpBridge(directory);
+    client = new UxpBridge(directory, 400);
     await panel.start(folderAdapter(directory));
   });
   afterEach(async () => { await panel.stop(); await fs.rm(directory, { recursive: true, force: true }); });
@@ -146,6 +149,26 @@ describe('read-only native UXP round trip', () => {
     await sleep(350);
     expect(getActiveProject).not.toHaveBeenCalled();
   });
+  it('runs code and returns its value and logs', async () => {
+    await expect(client.runCode('log("hi", { a: 1 }); return { name: project.name, seq: sequence.name };', 3000)).resolves.toEqual({
+      success: true, hostVersion: '26.5.3', logs: ['hi {"a":1}'], result: { name: 'Scratch project', seq: 'Interview — v02' },
+    });
+    expect(await fs.readdir(directory)).toEqual([]);
+  });
+  it('reports a thrown error and a syntax error as failures', async () => {
+    await expect(client.runCode('log("a"); throw new Error("boom")', 3000)).resolves.toMatchObject({ success: false, error: 'boom', logs: ['a'] });
+    await expect(client.runCode('return {{', 3000)).resolves.toMatchObject({ success: false });
+  });
+  it('says nothing ran when the panel never takes the request', async () => {
+    await panel.stop();
+    await expect(client.runCode('return 1', 5000)).rejects.toBeInstanceOf(UxpNotConnectedError);
+    expect(await fs.readdir(directory)).toEqual([]);
+  });
+  it('says the outcome is unknown when code outlives the timeout', async () => {
+    await expect(client.runCode('await new Promise(() => {})', 900)).rejects.toBeInstanceOf(UxpStillRunningError);
+    // The panel is still busy with it; drop the panel rather than wait.
+    panel = { start: async () => {}, stop: async () => {} };
+  });
   it('rejects invalid timeouts before publishing a command', async () => {
     await expect(client.getActiveSequence(Infinity)).rejects.toThrow('timeout must');
     expect(getActiveProject).not.toHaveBeenCalled();
@@ -153,47 +176,82 @@ describe('read-only native UXP round trip', () => {
   });
 });
 
-describe('native panel lifecycle registration', () => {
-  function loadPanel() {
-    const elements = new Map<string, any>();
-    const events: Record<string, () => Promise<void>> = {};
-    for (const id of ['status', 'bridge-status', 'connect-bridge', 'disconnect-bridge']) {
-      elements.set(id, { textContent: '', disabled: false, addEventListener: (_: string, callback: () => Promise<void>) => { events[id] = callback; } });
-    }
+describe('edit()', () => {
+  function project(accept = true) {
+    const applied: unknown[] = [];
+    return {
+      applied,
+      name: 'P',
+      getActiveSequence: async () => null,
+      lockedAccess: (callback: () => void) => callback(),
+      executeTransaction: jest.fn((callback: (compound: unknown) => void) => {
+        callback({ addAction: (action: unknown) => { applied.push(action); return true; } });
+        return accept;
+      }),
+    };
+  }
+  const run = (code: string, active: unknown) => runCodeModule.runCode(code, { Project: { getActiveProject: async () => active } });
+
+  it('applies every action in one named transaction', async () => {
+    const p = project();
+    expect(await run('return edit("Two", () => ["a", "b"])', p)).toMatchObject({ success: true, result: true });
+    expect(p.applied).toEqual(['a', 'b']);
+    expect(p.executeTransaction).toHaveBeenCalledTimes(1);
+    expect(p.executeTransaction.mock.calls[0]).toHaveLength(2);
+  });
+  it.each([
+    ['throws while building', 'edit("x", () => [missing()])'],
+    ['is async', 'edit("x", async () => ["a"])'],
+    ['returns nothing', 'edit("x", () => [])'],
+  ])('opens no transaction when the callback %s', async (_name, code) => {
+    const p = project();
+    expect(await run(code, p)).toMatchObject({ success: false });
+    expect(p.executeTransaction).not.toHaveBeenCalled();
+  });
+  it('fails when Premiere rejects the transaction or no project is open', async () => {
+    expect(await run('edit("x", () => ["a"])', project(false))).toMatchObject({ success: false, error: expect.stringContaining('did not apply') });
+    expect(await run('edit("x", () => ["a"])', null)).toMatchObject({ success: false, error: 'Open a project first.' });
+  });
+  it('describes host objects, times and loops', async () => {
+    class Host { get name() { return 'clip'; } }
+    const loop: Record<string, unknown> = { time: { seconds: 1, ticks: '254016000000' }, host: new Host(), list: [1n, undefined] };
+    loop.self = loop;
+    expect(runCodeModule.describe(loop)).toEqual({ time: { seconds: 1, ticks: '254016000000' }, host: { name: 'clip' }, list: ['1', null], self: '[repeated]' });
+  });
+});
+
+describe('native panel', () => {
+  function loadPanel(getEntryWithUrl: jest.Mock, home = '/Users/me') {
+    const status = { textContent: '' };
     const native = { start: jest.fn().mockResolvedValue(undefined), stop: jest.fn().mockResolvedValue(undefined) };
     const setup = jest.fn();
-    const getFolder = jest.fn().mockResolvedValue({ nativePath: '/selected/uxp' });
-    const uxp = { host: { version: '26.5.3' }, storage: { localFileSystem: { getFolder } }, entrypoints: { setup } };
-    runInNewContext(readFileSync(join(__dirname, '../../../uxp-plugin/bridge.js'), 'utf8'), {
-      document: { querySelectorAll: () => [], getElementById: (id: string) => elements.get(id) },
-      require: (name: string) => {
-        if (name === 'uxp') return uxp;
-        if (name === 'premierepro') return {};
-        if (name === './roundtrip.js') return { createRoundtripBridge: () => native };
-        throw new Error(`Unexpected module ${name}`);
-      },
+    const createEntryWithUrl = jest.fn().mockResolvedValue({ created: true });
+    const uxp = { host: {}, storage: { types: { folder: 'folder' }, localFileSystem: { getEntryWithUrl, createEntryWithUrl } }, entrypoints: { setup } };
+    runInNewContext(readFileSync(join(plugin, 'bridge.js'), 'utf8'), {
+      document: { querySelectorAll: () => [], getElementById: () => status },
+      require: (name: string) => ({
+        uxp, premierepro: {}, os: { homedir: () => home }, './roundtrip.js': { createRoundtripBridge: () => native },
+      } as Record<string, unknown>)[name],
     });
-    const manifest = JSON.parse(readFileSync(join(__dirname, '../../../uxp-plugin/manifest.json'), 'utf8'));
-    return { native, events, getFolder, lifecycle: setup.mock.calls[0][0].panels[manifest.entrypoints[0].id] };
+    const manifest = JSON.parse(readFileSync(join(plugin, 'manifest.json'), 'utf8'));
+    return { native, status, createEntryWithUrl, manifest, lifecycle: setup.mock.calls[0][0].panels[manifest.entrypoints[0].id] };
   }
-  it('registers the manifest panel and connects only after explicit folder selection', async () => {
-    const { native, lifecycle, events } = loadPanel();
-    expect(native.start).not.toHaveBeenCalled();
+  it('connects to the shared folder once, without asking', async () => {
+    const find = jest.fn().mockResolvedValue({ found: true });
+    const { native, lifecycle } = loadPanel(find);
     lifecycle.show();
-    await events['connect-bridge']!();
-    expect(native.start).toHaveBeenCalledWith({ nativePath: '/selected/uxp' });
-    await lifecycle.hide();
-    expect(native.stop).toHaveBeenCalledTimes(1);
+    await sleep(10);
+    expect(find).toHaveBeenCalledWith('file:/Users/me/.premiere-mcp-bridge/uxp');
+    expect(native.start).toHaveBeenCalledTimes(1);
   });
-  it('does not reconnect when a folder picker resolves after the panel is hidden', async () => {
-    const { native, lifecycle, events, getFolder } = loadPanel();
-    let select!: (value: unknown) => void;
-    getFolder.mockImplementation(() => new Promise(resolve => { select = resolve; }));
-    lifecycle.show();
-    const connecting = events['connect-bridge']!();
-    await lifecycle.hide();
-    select({ nativePath: '/selected/uxp' });
-    await connecting;
-    expect(native.start).not.toHaveBeenCalled();
+  it('creates the folder when missing and handles Windows paths', async () => {
+    const { native, createEntryWithUrl } = loadPanel(jest.fn().mockRejectedValue(new Error('missing')), 'C:\\Users\\A B');
+    await sleep(10);
+    expect(createEntryWithUrl).toHaveBeenCalledWith('file:/C:/Users/A%20B/.premiere-mcp-bridge/uxp', { type: 'folder' });
+    expect(native.start).toHaveBeenCalledWith({ created: true });
+  });
+  it('grants code no network access', () => {
+    const { manifest } = loadPanel(jest.fn().mockResolvedValue({}));
+    expect(manifest.requiredPermissions).not.toHaveProperty('network');
   });
 });

@@ -5,7 +5,7 @@
  * using various methods including UXP, ExtendScript, and file-based communication.
  */
 
-import { UxpBridge, type NativeActiveSequence } from './uxp.js';
+import { UxpBridge, type NativeActiveSequence, type UxpCodeResult } from './uxp.js';
 import { Logger } from '../utils/logger.js';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -872,7 +872,11 @@ export class PremiereProBridge implements PremiereProTransport {
 
   /** Read-only diagnostic; independent of CEP readiness and script execution. */
   async getNativeActiveSequence(timeoutMs = 10000): Promise<NativeActiveSequence> {
-    return new UxpBridge(join(this.tempDir, 'uxp')).getActiveSequence(timeoutMs);
+    return new UxpBridge().getActiveSequence(timeoutMs);
+  }
+
+  async runUxpCode(code: string, timeoutMs?: number): Promise<UxpCodeResult> {
+    return new UxpBridge().runCode(code, timeoutMs);
   }
 
   async initialize(): Promise<void> {

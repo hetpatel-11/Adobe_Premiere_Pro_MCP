@@ -39,7 +39,7 @@ const PAYLOADS = [BREAKOUT_DOUBLE, BREAKOUT_SINGLE, BREAKOUT_BACKSLASH];
 const NOT_SCRIPT_BUILDERS = new Set([
   'constructor', 'initialize', 'cleanup', 'executeScript', 'waitForResponse',
   'detectPremiereProInstallation', 'initializeCommunication', 'isConnected',
-  'getTempDir', 'runDiagnostics', 'getNativeActiveSequence',
+  'getTempDir', 'runDiagnostics', 'getNativeActiveSequence', 'runUxpCode',
   'setupTempDirectory', 'findPremiereLaunchPath', 'ensureHost',
   'isPremiereProcessRunning', 'launchPremiere', 'waitForStartedHeartbeat',
   'readHeartbeat', 'timeoutMessage', 'findInstalledMediaEncoder',
