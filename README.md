@@ -100,6 +100,17 @@ Restart Premiere Pro, open `Window > Extensions > Premiere Pro MCP`, set the bri
 
 The MCPB bundle is unsigned. Install it only from this repository's GitHub Releases. The CEP panel inside it, and in the npm package, is self-signed so Premiere can check that its files are intact; self-signed does not mean Adobe Marketplace trusted.
 
+### Switching from `premiere-pro-mcp`
+
+[`premiere-pro-mcp`](https://github.com/leancoderkavy/premiere-pro-mcp) is a separate project that was archived in December 2026. It uses the same command name and panel folder as this one, so remove it before installing:
+
+1. Fully quit Premiere Pro.
+2. If you installed it with npm, run `premiere-pro-mcp --uninstall-cep`, then `npm uninstall -g premiere-pro-mcp`.
+3. If you installed it in Claude Desktop, remove its extension there. Then delete its `MCPBridgeCEP` folder from `~/Library/Application Support/Adobe/CEP/extensions` on macOS or `%APPDATA%\Adobe\CEP\extensions` on Windows.
+4. Remove its entry from any other MCP client's configuration, then follow the [install steps](#install).
+
+Leftover panel files can stop Premiere from opening this panel. Tool names and options differ between the two projects, so check any saved prompts or scripts.
+
 ### MCP client configuration
 
 The installer configures Claude Desktop on macOS and Claude Desktop plus GitHub Copilot in VS Code on Windows. For another MCP client, configure it to run:
