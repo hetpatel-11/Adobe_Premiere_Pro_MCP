@@ -129,6 +129,8 @@ const TOOL_ALIASES: Record<string, string> = {
   list_sequence_tracks: 'clips on tracks video audio',
   get_active_sequence: 'current timeline open sequence',
   verify_premiere_connection: 'bridge panel connected launch premiere',
+  premiere_dialog: 'modal popup window blocked stuck ok cancel press return escape',
+  create_adjustment_layer: 'new adjustment layer file menu grade color correct',
 };
 
 function tokenize(text: string): string[] {

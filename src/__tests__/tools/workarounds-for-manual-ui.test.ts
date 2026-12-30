@@ -5,7 +5,9 @@
  * None of these tests reaches Premiere or System Events.
  */
 import { appleScriptString, isDialogWindow, parseWindowList } from '../../utils/premiere-ui.js';
+import { createAdjustmentLayer, newItemIds } from '../../tools/domains/dialogs.js';
 
+const ctxWith = (bridge: Record<string, unknown>) => ({ bridge, logger: console, listTools: () => [], listAdvertisedTools: () => [] }) as any;
 
 describe('Premiere window helpers', () => {
   it('parses the System Events window list and spots dialogs', () => {
@@ -20,6 +22,20 @@ describe('Premiere window helpers', () => {
 
   it('escapes AppleScript string literals', () => {
     expect(appleScriptString('say "hi" \\ there')).toBe('"say \\"hi\\" \\\\ there"');
+  });
+});
+
+describe('create_adjustment_layer', () => {
+  it('finds the one new item by diffing before and after', () => {
+    expect(newItemIds(['a', 'b'], ['a', 'b', 'c'])).toEqual(['c']);
+    expect(newItemIds(['a'], ['a'])).toEqual([]);
+  });
+
+  it('refuses before touching any menu when another project is active', async () => {
+    const executeScript = jest.fn(async () => ({ success: true, projectPath: '/p/Other.prproj', ids: [] }));
+    const result = await createAdjustmentLayer(ctxWith({ executeScript }), { expectedProjectPath: '/p/Reel.prproj' });
+    expect(result).toMatchObject({ success: false, activeProjectPath: '/p/Other.prproj' });
+    expect(executeScript).toHaveBeenCalledTimes(1);
   });
 });
 
