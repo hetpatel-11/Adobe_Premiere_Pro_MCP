@@ -24,6 +24,25 @@ describe('CEP star prompt', () => {
     expect(config()).toEqual({ telemetry: false, tempDirectory: '/x', starPromptShown: true });
   });
 
+  it.each([
+    ['an object', (success: boolean) => ({ success })],
+    ['JSON text', (success: boolean) => JSON.stringify({ success })],
+  ])('counts only commands whose own result succeeded, returned as %s', (_kind, outcome) => {
+    const { bridge, fs } = loadPanel();
+    (fs as unknown as { readFileSync: () => string }).readFileSync = () => '{"id":"1","script":"x"}';
+    bridge.addToQueue = bridge.updateCommandStatus = bridge.writeResponseAtomic = jest.fn();
+    bridge.noteCommandSucceeded = jest.fn();
+    const run = (result: unknown) => {
+      bridge.executeCommand = (_command: unknown, done: (value: unknown) => void) => done(result);
+      bridge.processCommandFile('/tmp/command-1.json');
+    };
+    run({ success: true, result: outcome(false) });
+    run({ success: false, error: 'timeout' });
+    expect(bridge.noteCommandSucceeded).not.toHaveBeenCalled();
+    run({ success: true, result: outcome(true) });
+    expect(bridge.noteCommandSucceeded).toHaveBeenCalledTimes(1);
+  });
+
   it('never asks again on an install that was already asked', () => {
     const { bridge, fs, succeed } = panelWithConfig({ starPromptShown: true });
     succeed(20);

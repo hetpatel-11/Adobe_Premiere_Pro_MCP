@@ -392,6 +392,17 @@
         else banner.setAttribute('hidden', '');
     };
 
+    // The outer flag only says the script ran. The tool's own outcome is inside,
+    // as an object or as JSON text.
+    function commandSucceeded(response) {
+        if (!response || !response.success) return false;
+        var outcome = response.result;
+        if (typeof outcome === 'string') {
+            try { outcome = JSON.parse(outcome); } catch (e) { return false; }
+        }
+        return !!outcome && outcome.success === true;
+    }
+
     MCPPremiereBridge.prototype.noteCommandSucceeded = function() {
         this.successfulCommands = (this.successfulCommands || 0) + 1;
         if (this.successfulCommands !== STAR_AFTER_COMMANDS) return;
@@ -579,7 +590,7 @@
 
                     self.log('Command completed: ' + command.id, 'info');
                     self.updateCommandStatus(command.id, 'completed');
-                    if (result && result.success) self.noteCommandSucceeded();
+                    if (commandSucceeded(result)) self.noteCommandSucceeded();
                 } catch (e) {
                     if (!responsePublished) {
                         try {
