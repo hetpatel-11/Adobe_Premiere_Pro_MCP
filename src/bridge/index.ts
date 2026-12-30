@@ -1427,42 +1427,99 @@ export class PremiereProBridge implements PremiereProTransport {
         });
       }
 
-      var openResult = app.openDocument(projectPath);
-      var project = app.project;
-      var actualPath = project && project.path ? String(project.path) : "";
+      function isActive() {
+        return !!(app.project && __samePath(String(app.project.path || ""), projectPath));
+      }
+      function openProjects() {
+        var list = [];
+        for (var i = 0; i < app.projects.numProjects; i++) {
+          var p = app.projects[i];
+          list.push({ name: String(p.name), path: String(p.path), active: !!(app.project && __samePath(String(p.path), String(app.project.path))) });
+        }
+        return list;
+      }
+      function findOpen() {
+        for (var i = 0; i < app.projects.numProjects; i++) {
+          if (__samePath(String(app.projects[i].path), projectPath)) return app.projects[i];
+        }
+        return null;
+      }
 
-      if (!project || !__samePath(actualPath, projectPath)) {
+      var attempts = [];
+      var alreadyOpen = !!findOpen();
+      if (!isActive()) {
+        attempts.push({ method: "app.openDocument", result: String(app.openDocument(projectPath)) });
+      }
+      var target = findOpen();
+      if (!isActive() && target) {
+        // openDocument on a project that is already open sometimes does nothing.
+        // Opening one of its sequences brings that project's timeline forward;
+        // the readback below decides whether that made it the active project.
+        try {
+          var seq = target.activeSequence || (target.sequences.numSequences > 0 ? target.sequences[0] : null);
+          if (seq) {
+            target.openSequence(seq.sequenceID);
+            try { $.sleep(300); } catch (eSleep) {}
+            attempts.push({ method: "openSequence", sequence: String(seq.name) });
+          }
+        } catch (eSeq) {
+          attempts.push({ method: "openSequence", error: eSeq.toString() });
+        }
+      }
+
+      if (!isActive()) {
         return JSON.stringify({
           success: false,
-          error: "Premiere Pro did not activate the requested project",
+          error: alreadyOpen || target
+            ? "Premiere Pro did not activate the requested project. It is open, but tools would still edit " + (app.project ? app.project.name : "another project") + ". Click that project's Project panel or timeline in Premiere, then retry. save_project takes projectPath and works without activating."
+            : "Premiere Pro did not activate the requested project: it did not open",
           projectPath: projectPath,
-          actualPath: actualPath,
-          openResult: openResult
+          actualPath: app.project && app.project.path ? String(app.project.path) : "",
+          openProjects: openProjects(),
+          attempts: attempts
         });
       }
 
+      var project = app.project;
       return JSON.stringify({
         success: true,
         id: project.documentID,
         name: project.name,
         path: project.path,
         isOpen: true,
+        wasAlreadyActive: attempts.length === 0,
+        attempts: attempts,
+        openProjects: openProjects(),
         sequences: [],
         projectItems: []
       });
     `;
-    
+
     return await this.executeScript(script);
   }
 
-  async saveProject(): Promise<void> {
+  /** Saves the active project, or the open project at projectPath without activating it. */
+  async saveProject(projectPath?: string): Promise<any> {
     const script = `
-      // Save current project
-      app.project.save();
-      return JSON.stringify({ success: true });
+      var wanted = ${JSON.stringify(projectPath ?? null)};
+      var target = app.project;
+      if (wanted !== null) {
+        target = null;
+        var open = [];
+        for (var i = 0; i < app.projects.numProjects; i++) {
+          open.push(String(app.projects[i].path));
+          if (__samePath(String(app.projects[i].path), wanted)) target = app.projects[i];
+        }
+        if (!target) return JSON.stringify({ success: false, error: "That project is not open in Premiere", projectPath: wanted, openProjects: open });
+      }
+      if (!target) return JSON.stringify({ success: false, error: "No project is open" });
+      var result = target.save();
+      return JSON.stringify({ success: true, path: String(target.path), name: String(target.name), saveResult: String(result) });
     `;
-    
-    await this.executeScript(script);
+
+    const result = await this.executeScript(script);
+    if (result && result.success === false) throw new Error(result.error + (result.openProjects ? '. Open: ' + result.openProjects.join(', ') : ''));
+    return result;
   }
 
   async importMedia(filePath: string, binName?: string): Promise<PremiereProProjectItem> {

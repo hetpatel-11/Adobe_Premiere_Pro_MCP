@@ -19,7 +19,7 @@ export const projectTools: ToolModule[] = [
   },
   {
     name: 'open_project',
-    description: 'Opens an existing Adobe Premiere Pro project from a specified file path.',
+    description: 'Opens a Premiere Pro project, or makes an already-open one the active project (every other tool edits the active project). Verifies by reading app.project back and fails with the list of open projects when Premiere would not switch.',
     inputSchema: z.object({
       path: z.string().describe('The absolute path to the .prproj file to open')
     }),
@@ -27,9 +27,11 @@ export const projectTools: ToolModule[] = [
   },
   {
     name: 'save_project',
-    description: 'Saves the currently active Adobe Premiere Pro project.',
-    inputSchema: z.object({}),
-    run: (ctx) => saveProject(ctx),
+    description: 'Saves the active Premiere Pro project, or with projectPath the open project at that path without making it active (safe when several projects are open).',
+    inputSchema: z.object({
+      projectPath: z.string().optional().describe('Absolute .prproj path of an open project to save. Omit to save the active project.')
+    }),
+    run: (ctx, args) => saveProject(ctx, args.projectPath),
   },
   {
     name: 'save_project_as',
@@ -224,12 +226,14 @@ async function openProject(ctx: ToolContext, path: string): Promise<any> {
   }
 }
 
-async function saveProject(ctx: ToolContext): Promise<any> {
+async function saveProject(ctx: ToolContext, projectPath?: string): Promise<any> {
   try {
-    await ctx.bridge.saveProject();
-    return { 
-      success: true, 
+    const saved = await ctx.bridge.saveProject(projectPath);
+    return {
+      success: true,
       message: 'Project saved successfully',
+      path: saved?.path,
+      name: saved?.name,
       timestamp: new Date().toISOString()
     };
   } catch (error) {

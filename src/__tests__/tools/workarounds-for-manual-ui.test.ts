@@ -6,8 +6,10 @@
  */
 import { appleScriptString, isDialogWindow, parseWindowList } from '../../utils/premiere-ui.js';
 import { createAdjustmentLayer, newItemIds } from '../../tools/domains/dialogs.js';
+import { projectTools } from '../../tools/domains/project.js';
 
 const ctxWith = (bridge: Record<string, unknown>) => ({ bridge, logger: console, listTools: () => [], listAdvertisedTools: () => [] }) as any;
+const tool = (list: any[], name: string) => list.find((t) => t.name === name);
 
 describe('Premiere window helpers', () => {
   it('parses the System Events window list and spots dialogs', () => {
@@ -36,6 +38,15 @@ describe('create_adjustment_layer', () => {
     const result = await createAdjustmentLayer(ctxWith({ executeScript }), { expectedProjectPath: '/p/Reel.prproj' });
     expect(result).toMatchObject({ success: false, activeProjectPath: '/p/Other.prproj' });
     expect(executeScript).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('save_project', () => {
+  it('passes projectPath through so a non-active project can be saved', async () => {
+    const saveProject = jest.fn(async () => ({ success: true, path: '/p/Reel.prproj', name: 'Reel' }));
+    const result: any = await tool(projectTools, 'save_project').run(ctxWith({ saveProject }), { projectPath: '/p/Reel.prproj' });
+    expect(saveProject).toHaveBeenCalledWith('/p/Reel.prproj');
+    expect(result).toMatchObject({ success: true, path: '/p/Reel.prproj' });
   });
 });
 
