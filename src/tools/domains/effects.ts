@@ -20,6 +20,16 @@ export const effectsTools: ToolModule[] = [
     run: (ctx, args) => applyEffect(ctx, args.clipId, args.effectName, args.parameters),
   },
   {
+    name: 'remove_effect',
+    description: 'Takes one effect off a video clip, e.g. a Lumetri Color applied by mistake. ExtendScript on Premiere 26 cannot do this (components has no remove, QE removeEffects does nothing), so it goes through the native UXP API (createRemoveComponentAction, Premiere 25.6+): the UXP companion panel from uxp-plugin/ must be loaded and open. Removes the first effect whose display name or match name equals effectName and verifies the component count dropped by one. Undo with undo.',
+    inputSchema: z.object({
+      clipId: z.string().describe('Timeline clip ID (video), as the other clip tools take it'),
+      effectName: z.string().min(1).describe('Display name, e.g. "Lumetri Color", or match name of the effect'),
+      sequenceId: z.string().optional().describe('Sequence holding the clip; defaults to searching the active one first'),
+    }),
+    run: (ctx, args) => removeEffect(ctx, args.clipId, args.effectName, args.sequenceId),
+  },
+  {
     name: 'crop_clip',
     description: 'Crops a timeline clip using Premiere Pro\'s built-in Crop video effect. Reuses an existing Crop effect on the clip when present; otherwise adds one. Omitted parameters keep their current/default values.',
     inputSchema: z.object({
@@ -1220,4 +1230,28 @@ async function batchAddTransitions(ctx: ToolContext, sequenceId: string, trackIn
       }
     `;
   return await ctx.bridge.executeScript(script);
+}
+
+async function removeEffect(ctx: ToolContext, clipId: string, effectName: string, sequenceId?: string): Promise<any> {
+  const fail = (error: string, extra: Record<string, unknown> = {}) => ({ success: false, tool: 'remove_effect', error, ...extra });
+  if (!ctx.bridge.executeUxp) return fail('This bridge has no UXP channel.');
+  try {
+    // The UXP API has no CEP node ids, so the clip is handed over as sequence, track and start time.
+    const where = await ctx.bridge.executeScript(`
+      var found = __findClip(${JSON.stringify(clipId)}, ${JSON.stringify(sequenceId ?? '')});
+      if (!found) return JSON.stringify({ success: false, error: "Clip not found: " + ${JSON.stringify(clipId)} });
+      if (found.trackType !== "video") return JSON.stringify({ success: false, error: "remove_effect handles video clips only" });
+      return JSON.stringify({ success: true, sequenceId: String(found.sequenceId), trackIndex: found.trackIndex, startSeconds: found.clip.start.seconds });
+    `, 15000);
+    if (!where?.success) return fail(where?.error || 'Could not locate the clip');
+    const result = await ctx.bridge.executeUxp('remove_effect', {
+      sequenceId: where.sequenceId,
+      trackIndex: where.trackIndex,
+      startSeconds: where.startSeconds,
+      effectName,
+    });
+    return { success: true, clipId, ...result };
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
 }

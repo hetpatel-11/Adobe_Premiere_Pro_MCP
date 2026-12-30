@@ -1,4 +1,5 @@
-// Native UXP companion. Never claim CEP commands or publish a CEP heartbeat.
+// Native UXP companion. Never claim CEP commands or publish a CEP heartbeat;
+// its own mailbox (below) uses separate uxp-* files in a uxp/ subfolder.
 function readableTranscript(raw) {
     const { segments } = JSON.parse(raw);
     const lines = (segments || []).map(segment => segment.text ||
@@ -56,3 +57,93 @@ for (const button of buttons) {
         finally { buttons.forEach(item => { item.disabled = false; }); }
     });
 }
+
+// MCP mailbox: the server reaches the native UXP API through this for what
+// ExtendScript cannot do on Premiere 26 (taking an effect off a clip). A fixed
+// list of actions, never code from the file, and only while this panel is open.
+// shortcut: the default macOS bridge directory only; PREMIERE_TEMP_DIR and
+// Windows paths are not read here. Add a path field if anyone needs them.
+const MAILBOX = '/tmp/premiere-mcp-bridge/uxp';
+const mailboxFs = require('fs');
+
+async function removeEffect({ sequenceId, trackIndex, startSeconds, effectName }) {
+    const ppro = require('premierepro');
+    const project = await ppro.Project.getActiveProject();
+    if (!project) throw new Error('No active project.');
+    let sequence = null;
+    if (sequenceId && ppro.Guid && typeof ppro.Guid.fromString === 'function') {
+        sequence = await project.getSequence(ppro.Guid.fromString(sequenceId));
+    }
+    if (!sequence) sequence = await project.getActiveSequence();
+    if (!sequence) throw new Error('Sequence not found in the active project.');
+    if (sequenceId && sequence.guid && String(sequence.guid) !== String(sequenceId)) {
+        throw new Error('Sequence ' + sequenceId + ' is not in the active project.');
+    }
+    const track = await sequence.getVideoTrack(trackIndex);
+    if (!track) throw new Error('Video track ' + trackIndex + ' not found.');
+    const items = await track.getTrackItems(ppro.Constants.TrackItemType.CLIP, false);
+    let item = null;
+    for (const candidate of items || []) {
+        const start = await candidate.getStartTime();
+        if (Math.abs(start.seconds - startSeconds) < 0.01) { item = candidate; break; }
+    }
+    if (!item) throw new Error('No clip starts at ' + startSeconds + 's on video track ' + trackIndex + '.');
+    const chain = await item.getComponentChain();
+    const before = chain.getComponentCount();
+    const names = [];
+    let target = null;
+    for (let i = 0; i < before; i++) {
+        const component = chain.getComponentAtIndex(i);
+        const display = await component.getDisplayName();
+        const match = typeof component.getMatchName === 'function' ? await component.getMatchName() : '';
+        names.push(display);
+        if (!target && (display === effectName || match === effectName)) target = component;
+    }
+    if (!target) throw new Error('No "' + effectName + '" on that clip. It has: ' + names.join(', ') + '.');
+    project.lockedAccess(() => {
+        const action = chain.createRemoveComponentAction(target);
+        project.executeTransaction((compound) => { compound.addAction(action); }, 'Remove ' + effectName);
+    });
+    const after = (await item.getComponentChain()).getComponentCount();
+    if (after !== before - 1) {
+        throw new Error('Premiere did not take "' + effectName + '" off the clip (components before ' + before + ', after ' + after + ').');
+    }
+    return { removed: effectName, componentsBefore: before, componentsAfter: after };
+}
+
+const MAILBOX_ACTIONS = { remove_effect: removeEffect };
+let mailboxBusy = false;
+
+async function pollMailbox() {
+    if (mailboxBusy) return;
+    mailboxBusy = true;
+    try {
+        await mailboxFs.writeFile(MAILBOX + '/uxp-heartbeat.json', JSON.stringify({ t: Date.now() }), { encoding: 'utf-8' });
+        const names = await mailboxFs.readdir(MAILBOX);
+        const name = names.find(entry => entry.indexOf('uxp-command-') === 0 && /\.json$/.test(entry));
+        if (!name) return;
+        // Claimed by renaming, so a command runs at most once; the same file then
+        // becomes the response, so the mailbox never needs anything deleted here.
+        const running = MAILBOX + '/' + name.replace('uxp-command-', 'uxp-running-');
+        await mailboxFs.rename(MAILBOX + '/' + name, running);
+        const command = JSON.parse(await mailboxFs.readFile(running, { encoding: 'utf-8' }));
+        let response;
+        try {
+            // A command the server already gave up on must not run when the panel opens later.
+            if (typeof command.expiresAt === 'number' && Date.now() > command.expiresAt) throw new Error('Command expired before the UXP panel picked it up.');
+            const action = MAILBOX_ACTIONS[command.action];
+            if (!action) throw new Error('Unknown UXP action: ' + command.action);
+            response = { success: true, result: await action(command.args || {}) };
+        } catch (error) {
+            response = { success: false, error: error.message || String(error) };
+        }
+        await mailboxFs.writeFile(running, JSON.stringify(response), { encoding: 'utf-8' });
+        await mailboxFs.rename(running, MAILBOX + '/uxp-response-' + command.id + '.json');
+    } catch (error) {
+        // The directory exists only once the server has asked for something.
+    } finally {
+        mailboxBusy = false;
+    }
+}
+
+setInterval(pollMailbox, 400);

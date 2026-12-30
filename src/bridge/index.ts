@@ -1245,6 +1245,49 @@ export class PremiereProBridge implements PremiereProTransport {
     }
   }
 
+  /**
+   * Runs one allow-listed action in the UXP companion (uxp-plugin/), for what
+   * ExtendScript cannot do on Premiere 26. Same file mailbox idea as the CEP
+   * bridge, in a uxp/ subfolder so neither panel claims the other's commands.
+   * shortcut: response files are left for the OS to purge from the temp dir;
+   * the command carries expiresAt so one the server gave up on never runs late.
+   */
+  async executeUxp(action: string, args: Record<string, unknown>, timeoutMs = 20000): Promise<any> {
+    const dir = join(this.tempDir, 'uxp');
+    await fs.mkdir(dir, { recursive: true });
+    const alive = async () => {
+      try {
+        const beat = JSON.parse(await fs.readFile(join(dir, 'uxp-heartbeat.json'), 'utf8'));
+        return typeof beat?.t === 'number' && Date.now() - beat.t < BRIDGE_HEARTBEAT_STALE_MS;
+      } catch { return false; }
+    };
+    // The panel can only write its heartbeat once this folder exists: allow one poll.
+    if (!(await alive())) await new Promise((resolve) => setTimeout(resolve, BRIDGE_PANEL_ABSENT_MS));
+    if (!(await alive())) {
+      throw new Error('The UXP companion is not running. Load uxp-plugin/manifest.json (version 1.2.0 or later) with UXP Developer Tool and open its MCP Transcripts panel in Premiere, then retry. The CEP panel cannot do this on its own.');
+    }
+    const id = randomUUID();
+    const staging = join(dir, `.tmp-${id}.json`);
+    await fs.writeFile(staging, JSON.stringify({ id, action, args, expiresAt: Date.now() + timeoutMs }));
+    await fs.rename(staging, join(dir, `uxp-command-${id}.json`));
+    const responseFile = join(dir, `uxp-response-${id}.json`);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      let response: any;
+      try {
+        response = JSON.parse(await fs.readFile(responseFile, 'utf8'));
+      } catch {
+        response = undefined; // not written yet
+      }
+      if (response !== undefined) {
+        if (response?.success === false) throw new Error(String(response.error || 'UXP action failed'));
+        return response?.result;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    throw new Error(`The UXP companion did not answer within ${timeoutMs}ms. A modal dialog in Premiere blocks it too.`);
+  }
+
   /** What the panel is doing right now, for tools that must not go through it. */
   async getBridgeActivity(): Promise<BridgeActivity | null> {
     return this.readHeartbeat();

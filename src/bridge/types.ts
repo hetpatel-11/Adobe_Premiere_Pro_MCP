@@ -39,6 +39,7 @@ export interface BridgeActivity {
 
 export interface PremiereProTransport {
   getBridgeActivity?(): Promise<BridgeActivity | null>;
+  executeUxp?(action: string, args: Record<string, unknown>, timeoutMs?: number): Promise<any>;
   executeScript(script: string, timeoutMs?: number, callerAuthored?: boolean): Promise<any>;
   ensureHost?(options?: EnsureHostOptions): Promise<EnsureHostResult>;
   createProject(name: string, location: string): Promise<PremiereProProject>;

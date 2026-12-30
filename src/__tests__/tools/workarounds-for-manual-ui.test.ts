@@ -4,13 +4,15 @@
  * active, exports longer than one call may block, and seeing a modal dialog.
  * None of these tests reaches Premiere or System Events.
  */
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, promises as fs, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appleScriptString, isDialogWindow, parseWindowList } from '../../utils/premiere-ui.js';
 import { createAdjustmentLayer, newItemIds } from '../../tools/domains/dialogs.js';
 import { exportTools, getExportJobStatus } from '../../tools/domains/export.js';
+import { effectsTools } from '../../tools/domains/effects.js';
 import { projectTools } from '../../tools/domains/project.js';
+import { PremiereProBridge } from '../../bridge/index.js';
 
 const ctxWith = (bridge: Record<string, unknown>) => ({ bridge, logger: console, listTools: () => [], listAdvertisedTools: () => [] }) as any;
 const tool = (list: any[], name: string) => list.find((t) => t.name === name);
@@ -87,6 +89,24 @@ describe('start_export_job', () => {
   });
 });
 
+describe('remove_effect', () => {
+  it('hands UXP the clip as sequence, track and start time', async () => {
+    const executeScript = jest.fn(async () => ({ success: true, sequenceId: 'guid-1', trackIndex: 0, startSeconds: 12.5 }));
+    const executeUxp = jest.fn(async () => ({ removed: 'Lumetri Color', componentsBefore: 3, componentsAfter: 2 }));
+    const result: any = await tool(effectsTools, 'remove_effect').run(ctxWith({ executeScript, executeUxp }), { clipId: 'clip-9', effectName: 'Lumetri Color' });
+    expect(executeUxp).toHaveBeenCalledWith('remove_effect', { sequenceId: 'guid-1', trackIndex: 0, startSeconds: 12.5, effectName: 'Lumetri Color' });
+    expect(result).toMatchObject({ success: true, componentsAfter: 2 });
+  });
+
+  it('stops when the clip is not found, without calling UXP', async () => {
+    const executeUxp = jest.fn();
+    const result: any = await tool(effectsTools, 'remove_effect').run(
+      ctxWith({ executeScript: async () => ({ success: false, error: 'Clip not found: x' }), executeUxp }), { clipId: 'x', effectName: 'Blur' });
+    expect(result).toMatchObject({ success: false, error: 'Clip not found: x' });
+    expect(executeUxp).not.toHaveBeenCalled();
+  });
+});
+
 describe('save_project', () => {
   it('passes projectPath through so a non-active project can be saved', async () => {
     const saveProject = jest.fn(async () => ({ success: true, path: '/p/Reel.prproj', name: 'Reel' }));
@@ -96,3 +116,44 @@ describe('save_project', () => {
   });
 });
 
+describe('UXP mailbox', () => {
+  const realTemp = process.env.PREMIERE_TEMP_DIR;
+  afterEach(() => {
+    if (realTemp === undefined) delete process.env.PREMIERE_TEMP_DIR; else process.env.PREMIERE_TEMP_DIR = realTemp;
+  });
+
+  it('says the UXP companion is missing when it has no heartbeat', async () => {
+    process.env.PREMIERE_TEMP_DIR = mkdtempSync(join(tmpdir(), 'mcp-uxp-'));
+    const bridge = new PremiereProBridge();
+    await bridge.initialize();
+    await expect(bridge.executeUxp('remove_effect', {})).rejects.toThrow(/UXP companion is not running/);
+  });
+
+  it('round-trips a command the way the panel claims and answers it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-uxp-'));
+    process.env.PREMIERE_TEMP_DIR = dir;
+    const mailbox = join(dir, 'uxp');
+    await fs.mkdir(mailbox, { recursive: true });
+    const beat = () => fs.writeFile(join(mailbox, 'uxp-heartbeat.json'), JSON.stringify({ t: Date.now() }));
+    await beat();
+    // Stand-in for uxp-plugin/bridge.js: claim by rename, answer in the same file.
+    const panel = setInterval(async () => {
+      await beat();
+      const name = (await fs.readdir(mailbox)).find((n) => n.startsWith('uxp-command-'));
+      if (!name) return;
+      const running = join(mailbox, name.replace('uxp-command-', 'uxp-running-'));
+      await fs.rename(join(mailbox, name), running);
+      const command = JSON.parse(await fs.readFile(running, 'utf8'));
+      expect(command.expiresAt).toBeGreaterThan(Date.now());
+      await fs.writeFile(running, JSON.stringify({ success: true, result: { echoed: command.args } }));
+      await fs.rename(running, join(mailbox, `uxp-response-${command.id}.json`));
+    }, 50);
+    try {
+      const bridge = new PremiereProBridge();
+      await bridge.initialize();
+      await expect(bridge.executeUxp('remove_effect', { effectName: 'Blur' })).resolves.toEqual({ echoed: { effectName: 'Blur' } });
+    } finally {
+      clearInterval(panel);
+    }
+  });
+});
